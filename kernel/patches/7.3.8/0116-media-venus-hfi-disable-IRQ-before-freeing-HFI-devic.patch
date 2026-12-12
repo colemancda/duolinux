@@ -1,0 +1,30 @@
+From b9fdb887c406737878414853580353441630f4f6 Mon Sep 17 00:00:00 2001
+From: DuoLinux Builder <builder@duolinux.local>
+Date: Sat, 12 Dec 2026 08:33:21 -0700
+Subject: [PATCH 116/122] media: venus: hfi: disable IRQ before freeing HFI
+ device (00ef7a12d2)
+
+---
+ drivers/media/platform/qcom/venus/hfi_venus.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/media/platform/qcom/venus/hfi_venus.c b/drivers/media/platform/qcom/venus/hfi_venus.c
+index bd82066bb..e7e4e78a1 100644
+--- a/drivers/media/platform/qcom/venus/hfi_venus.c
++++ b/drivers/media/platform/qcom/venus/hfi_venus.c
+@@ -1689,11 +1689,11 @@ void venus_hfi_destroy(struct venus_core *core)
+ {
+ 	struct venus_hfi_device *hdev = to_hfi_priv(core);
+ 
++	disable_irq(core->irq);
+ 	core->priv = NULL;
+ 	venus_interface_queues_release(hdev);
+ 	mutex_destroy(&hdev->lock);
+ 	kfree(hdev);
+-	disable_irq(core->irq);
+ 	core->ops = NULL;
+ }
+ 
+-- 
+2.53.0
+

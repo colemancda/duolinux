@@ -4,16 +4,16 @@
 # bringing DuoSteam from 7 -> 16 Tier 1 native ARM64 engine families with 0% x86 translation):
 #   1. /opt/duosteam/arm64-renpy/       (Ren'Py 8.6.2 official ARM64 Python 3.12 + SDL2 + GL/GLES2)
 #   2. /opt/duosteam/arm64-electron/    (Electron v35.7.5 official linux-arm64 Ozone Wayland)
-#   3. /opt/duosteam/arm64-hashlink/    (HashLink 1.16+ AArch64 IR-JIT VM + standard HDLLs, Cortex-A73 tuned)
+#   3. /opt/duosteam/arm64-hashlink/    (HashLink 2.0.0 upstream PR #932 AArch64 IR-JIT VM + standard HDLLs, Cortex-A73 tuned)
 #   4. /opt/duosteam/arm64-easyrpg/     (EasyRPG Player 0.8.1.1 + static liblcf 0.8.1, Cortex-A73 tuned, SDL2 Wayland)
 #   5. /opt/duosteam/arm64-scummvm/     (ScummVM 2.9.0 Debian 13 Trixie arm64 + scummvm-data + bundled non-base libs)
 #   6. /opt/duosteam/arm64-ags/         (Adventure Game Studio v3.6.3.17, Cortex-A73 tuned, SDL2 + OGL + builtin plugins)
-#   7. /opt/duosteam/arm64-openmw/      (OpenMW 0.49.0 TES3 engine, Cortex-A73 tuned, SDL2 Wayland + OSG + resources)
+#   7. /opt/duosteam/arm64-openmw/      (OpenMW 0.51.0 TES3 engine, Cortex-A73 tuned, SDL2 Wayland + OSG + resources)
 #   8. /opt/duosteam/arm64-devilutionx/ (DevilutionX 1.5.5 Diablo 1/Hellfire, Cortex-A73 tuned, SDL2 Wayland + MPQ)
-#   9. /opt/duosteam/arm64-gzdoom/      (GZDoom 4.14.2 idTech1/DOOM/Heretic/Hexen/Strife/ipk3, Vulkan+GLES2+GL + ZMusic)
+#   9. /opt/duosteam/arm64-uzdoom/      (UZDoom 5.0.3 idTech1/DOOM/Heretic/Hexen/Strife/ipk3, Cortex-A73 LTO, Vulkan+GLES2+GL + in-tree ZMusic, + arm64-gzdoom compat symlink)
 #
 # Usage (from WSL root):
-#   bash toolkit/cross/build-tier1-runtimes.sh [--stage-only] [--deploy] [--only renpy|electron|hashlink|easyrpg|scummvm|ags|openmw|devilutionx|gzdoom]
+#   bash toolkit/cross/build-tier1-runtimes.sh [--stage-only] [--deploy] [--only renpy|electron|hashlink|easyrpg|scummvm|ags|openmw|devilutionx|uzdoom|gzdoom]
 #
 # Environment overrides:
 #   BUILD_DIR   Work/cache directory (default: /root/tier1-runtimes-build)
@@ -35,22 +35,23 @@ ELECTRON_VERSION="v35.7.5"
 ELECTRON_ZIP="electron-${ELECTRON_VERSION}-linux-arm64.zip"
 ELECTRON_URL="https://github.com/electron/electron/releases/download/${ELECTRON_VERSION}/${ELECTRON_ZIP}"
 
-HASHLINK_REPO="https://github.com/bmdhacks/hashlink.git"
-HASHLINK_BRANCH="aarch64-ir"
-HASHLINK_COMMIT="36847555a56ed65a04f33c317f5d7587391795e7"
+HASHLINK_REPO="https://github.com/HaxeFoundation/hashlink.git"
+HASHLINK_BRANCH="master"
+HASHLINK_COMMIT="fafde6443e0a"
 
 LIBLCF_VERSION="0.8.1"
 EASYRPG_VERSION="0.8.1.1"
 AGS_VERSION="v3.6.3.17"
-OPENMW_VERSION="0.49.0"
+OPENMW_VERSION="0.51.0"
 OPENMW_TAG="openmw-${OPENMW_VERSION}"
+OPENMW_COMMIT="f4bec4144421"
 DEVILUTIONX_VERSION="1.5.5"
 DEVILUTIONX_TARBALL="devilutionx-${DEVILUTIONX_VERSION}-src-fully-vendored.tar.xz"
 DEVILUTIONX_URL="https://github.com/diasurgical/devilutionX/releases/download/${DEVILUTIONX_VERSION}/devilutionx-src-fully-vendored.tar.xz"
-GZDOOM_VERSION="4.14.2"
-GZDOOM_TAG="g${GZDOOM_VERSION}"
-GZDOOM_DEB="gzdoom_${GZDOOM_VERSION}_arm64.deb"
-GZDOOM_URL="https://github.com/ZDoom/gzdoom/releases/download/${GZDOOM_TAG}/${GZDOOM_DEB}"
+UZDOOM_REPO="https://github.com/UZDoom/UZDoom.git"
+UZDOOM_VERSION="5.0.3"
+UZDOOM_TAG="${UZDOOM_VERSION}"
+UZDOOM_COMMIT="7910df710203"
 
 DO_DEPLOY=1
 ONLY=""
@@ -227,8 +228,8 @@ chmod 755 /out/hl /out/libhl.so /out/*.hdll /out/libSDL3.so.0 /out/libturbojpeg.
     cat > "${out}/runtime-info.json" <<EOF
 {
   "runtime": "native-arm64-hashlink",
-  "hashlinkBaseVersion": "1.16",
-  "upstreamRef": "HaxeFoundation/hashlink PR #932 (bmdhacks/hashlink@${actual_commit})",
+  "hashlinkBaseVersion": "2.0.0",
+  "upstreamRef": "HaxeFoundation/hashlink@${actual_commit} (upstream PR #932 AArch64 IR-JIT)",
   "jitBackend": "aarch64-ir",
   "cpuTuning": "cortex-a73.cortex-a53",
   "arch": "aarch64",
@@ -604,10 +605,10 @@ EOF
 }
 
 # ---------------------------------------------------------------------------
-# 7. OpenMW 0.49.0 Native ARM64 Runtime (TES3: Morrowind, Cortex-A73 tuned)
+# 7. OpenMW 0.51.0 Native ARM64 Runtime (TES3: Morrowind, Cortex-A73 tuned)
 # ---------------------------------------------------------------------------
 build_openmw() {
-    echo "=== [7/9] Cross-Compiling OpenMW ${OPENMW_VERSION} (Cortex-A73 tuned, SDL2 Wayland + OSG + Resources) ==="
+    echo "=== [7/9] Cross-Compiling OpenMW ${OPENMW_VERSION} (${OPENMW_COMMIT}, Cortex-A73 tuned, SDL2 Wayland + OSG + Resources) ==="
     local src="${BUILD_DIR}/src/${OPENMW_TAG}"
     mkdir -p "${BUILD_DIR}/src"
     if [ ! -d "$src/.git" ]; then
@@ -763,6 +764,7 @@ PYEOF
 {
   "runtime": "native-arm64-openmw",
   "openmwVersion": "${OPENMW_VERSION}",
+  "upstreamRef": "OpenMW/openmw@${OPENMW_TAG} (${OPENMW_COMMIT})",
   "cpuTuning": "cortex-a73.cortex-a53",
   "arch": "aarch64",
   "binary": "/opt/duosteam/arm64-openmw/openmw",
@@ -910,42 +912,82 @@ EOF
 }
 
 # ---------------------------------------------------------------------------
-# 9. GZDoom 4.14.2 Native ARM64 Runtime (Vulkan + GLES2 + OpenGL + ZMusic)
+# 9. UZDoom 5.0.3 Native ARM64 Runtime (Vulkan + GLES2 + OpenGL + in-tree ZMusic)
+#    Replaces stalled GZDoom 4.14.2; provides gzdoom -> uzdoom & arm64-gzdoom compat symlinks.
 # ---------------------------------------------------------------------------
-build_gzdoom() {
-    echo "=== [9/9] Staging GZDoom ${GZDOOM_VERSION} Native ARM64 + ZMusic + OpenAL ==="
-    local deb="${BUILD_DIR}/${GZDOOM_DEB}"
-    if [ ! -f "$deb" ]; then
-        curl -fL --retry 3 -o "${deb}.tmp" "$GZDOOM_URL"
-        mv -f "${deb}.tmp" "$deb"
+build_uzdoom() {
+    echo "=== [9/9] Cross-Compiling UZDoom ${UZDOOM_VERSION} (${UZDOOM_COMMIT}, Cortex-A73 LTO, Vulkan + GLES2 + OpenGL + ZMusic) ==="
+    local src="${BUILD_DIR}/src/uzdoom-${UZDOOM_VERSION}"
+    mkdir -p "${BUILD_DIR}/src"
+    if [ ! -d "$src/.git" ]; then
+        git clone --depth 1 --branch "$UZDOOM_TAG" "$UZDOOM_REPO" "$src"
     fi
 
-    local out="${STAGE_DIR}/arm64-gzdoom"
+    local out="${STAGE_DIR}/arm64-uzdoom"
     rm -rf "$out"
     mkdir -p "$out/lib"
 
     docker run --rm \
-        -v "${deb}:/src/gzdoom.deb:ro" \
+        -v "${src}:/src/uzdoom:ro" \
         -v "${out}:/out" \
         debian:trixie bash -euo pipefail -c '
 export DEBIAN_FRONTEND=noninteractive
 dpkg --add-architecture arm64
 apt-get update -qq
 apt-get install -y -qq --no-install-recommends \
-    binutils-aarch64-linux-gnu patchelf python3 \
-    libopenal1:arm64 libmpg123-0t64:arm64 libsndfile1:arm64
+    build-essential cmake ninja-build pkg-config ca-certificates git python3 patchelf \
+    gcc-aarch64-linux-gnu g++-aarch64-linux-gnu binutils-aarch64-linux-gnu \
+    libsdl2-dev:arm64 libopenal-dev:arm64 libvpx-dev:arm64 libwebp-dev:arm64 \
+    libbz2-dev:arm64 zlib1g-dev:arm64 libjpeg-dev:arm64 libgl-dev:arm64 \
+    libgles-dev:arm64 libegl-dev:arm64 libvulkan-dev:arm64
 
-mkdir -p /tmp/gz_ext
-dpkg-deb -x /src/gzdoom.deb /tmp/gz_ext
-cp -a /tmp/gz_ext/opt/gzdoom/. /out/
-mkdir -p /out/lib
+# Build native host tools (zipdir, lemon, re2c, etc.) first for cross-compilation
+cmake -S /src/uzdoom -B /tmp/build-uzdoom-tools -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DTOOLS_ONLY=ON
+cmake --build /tmp/build-uzdoom-tools -j"$(nproc)"
 
-mv -f /out/libzmusic.so.1 /out/lib/libzmusic.so.1
-patchelf --set-rpath "\$ORIGIN:\$ORIGIN/lib" /out/gzdoom
-patchelf --set-rpath "\$ORIGIN" /out/lib/libzmusic.so.1
-chmod 755 /out/gzdoom /out/lib/libzmusic.so.1
+cat > /tmp/tc-arm64.cmake <<EOF
+set(CMAKE_SYSTEM_NAME Linux)
+set(CMAKE_SYSTEM_PROCESSOR aarch64)
+set(CMAKE_C_COMPILER aarch64-linux-gnu-gcc)
+set(CMAKE_CXX_COMPILER aarch64-linux-gnu-g++)
+set(CMAKE_FIND_ROOT_PATH /usr/aarch64-linux-gnu /usr/lib/aarch64-linux-gnu)
+set(CMAKE_PREFIX_PATH /usr/lib/aarch64-linux-gnu/cmake)
+set(CMAKE_LIBRARY_ARCHITECTURE aarch64-linux-gnu)
+set(ENV{PKG_CONFIG_LIBDIR} "/usr/lib/aarch64-linux-gnu/pkgconfig:/usr/share/pkgconfig")
+set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY BOTH)
+set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE BOTH)
+set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE BOTH)
+EOF
 
-python3 - /out/gzdoom /out/lib <<'\''PYEOF'\''
+export PKG_CONFIG_LIBDIR="/usr/lib/aarch64-linux-gnu/pkgconfig:/usr/share/pkgconfig"
+OPT_FLAGS="-O3 -mcpu=cortex-a73.cortex-a53 -flto=auto -pipe"
+
+cmake -S /src/uzdoom -B /tmp/build-uzdoom -G Ninja \
+    -DCMAKE_TOOLCHAIN_FILE=/tmp/tc-arm64.cmake \
+    -DIMPORT_EXECUTABLES=/tmp/build-uzdoom-tools/ImportExecutables.cmake \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DHAVE_VULKAN=ON \
+    -DHAVE_GLES2=ON \
+    -DNO_GTK=ON \
+    -DFORCE_INTERNAL_ZMUSIC=ON \
+    -DCMAKE_C_FLAGS="$OPT_FLAGS" \
+    -DCMAKE_CXX_FLAGS="$OPT_FLAGS" \
+    -DCMAKE_EXE_LINKER_FLAGS="-flto=auto -Wl,--as-needed -Wl,-rpath,\$ORIGIN:\$ORIGIN/lib"
+cmake --build /tmp/build-uzdoom -j"$(nproc)"
+
+cp -f /tmp/build-uzdoom/uzdoom /out/uzdoom
+cp -f /tmp/build-uzdoom/*.pk3 /out/
+[ -d /tmp/build-uzdoom/soundfonts ] && cp -a /tmp/build-uzdoom/soundfonts /out/soundfonts
+[ -d /tmp/build-uzdoom/fm_banks ]   && cp -a /tmp/build-uzdoom/fm_banks /out/fm_banks
+aarch64-linux-gnu-strip --strip-unneeded /out/uzdoom
+patchelf --set-rpath "\$ORIGIN:\$ORIGIN/lib" /out/uzdoom
+chmod 755 /out/uzdoom
+ln -sf uzdoom /out/gzdoom
+
+python3 - /out/uzdoom /out/lib <<'\''PYEOF'\''
 import os, re, shutil, subprocess, sys
 bin_path, libdir = sys.argv[1], sys.argv[2]
 os.makedirs(libdir, exist_ok=True)
@@ -969,10 +1011,8 @@ def find_lib(name):
         if os.path.exists(p):
             return os.path.realpath(p)
     return None
-q = list(needed(bin_path)) + list(needed(os.path.join(libdir, "libzmusic.so.1"))) + [
-    "libopenal.so.1", "libmpg123.so.0", "libsndfile.so.1"
-]
-seen = {"libzmusic.so.1"}
+q = list(needed(bin_path)) + ["libopenal.so.1", "libvpx.so.9"]
+seen = set()
 while q:
     lib = q.pop(0)
     if lib in seen: continue
@@ -987,27 +1027,23 @@ while q:
         subprocess.run(["patchelf", "--set-rpath", "$ORIGIN", dst], stderr=subprocess.DEVNULL)
         q.extend(needed(dst))
 PYEOF
-ln -sf lib/libopenal.so.1 /out/libopenal.so.1
 '
 
-    local sha256
-    sha256="$(sha256sum "$deb" | awk '{print $1}')"
     cat > "${out}/runtime-info.json" <<EOF
 {
-  "runtime": "native-arm64-gzdoom",
-  "gzdoomVersion": "${GZDOOM_VERSION}",
-  "releaseTag": "${GZDOOM_TAG}",
-  "source": "upstream-gzdoom-arm64-deb",
+  "runtime": "native-arm64-uzdoom",
+  "uzdoomVersion": "${UZDOOM_VERSION}",
+  "upstreamRef": "UZDoom/UZDoom@${UZDOOM_TAG} (${UZDOOM_COMMIT})",
+  "cpuTuning": "cortex-a73.cortex-a53",
   "arch": "aarch64",
-  "binary": "/opt/duosteam/arm64-gzdoom/gzdoom",
+  "binary": "/opt/duosteam/arm64-uzdoom/uzdoom",
+  "compatSymlink": "/opt/duosteam/arm64-gzdoom -> /opt/duosteam/arm64-uzdoom",
   "videoBackends": ["vulkan", "gles2", "opengl"],
-  "sourceArchive": "${GZDOOM_DEB}",
-  "sha256": "${sha256}",
   "installedAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 }
 EOF
-    echo "  Staged GZDoom: $(du -sh "$out" | awk '{print $1}')"
-    file "${out}/gzdoom"
+    echo "  Staged UZDoom: $(du -sh "$out" | awk '{print $1}')"
+    file "${out}/uzdoom"
 }
 
 want renpy       && build_renpy
@@ -1018,7 +1054,7 @@ want scummvm     && build_scummvm
 want ags         && build_ags
 want openmw      && build_openmw
 want devilutionx && build_devilutionx
-want gzdoom      && build_gzdoom
+if want uzdoom || want gzdoom; then build_uzdoom; fi
 
 # ---------------------------------------------------------------------------
 # 7. Deploy to 10.55.0.1:/opt/duosteam/ & Verify ldd (ZERO missing libs!)
@@ -1044,13 +1080,16 @@ if [ "$DO_DEPLOY" = "1" ]; then
     want ags         && deploy_one arm64-ags
     want openmw      && deploy_one arm64-openmw
     want devilutionx && deploy_one arm64-devilutionx
-    want gzdoom      && deploy_one arm64-gzdoom
+    if want uzdoom || want gzdoom; then
+        deploy_one arm64-uzdoom
+        ssh "${SSH_OPTS[@]}" "$DUO_HOST" "ln -sfn /opt/duosteam/arm64-uzdoom /opt/duosteam/arm64-gzdoom"
+    fi
 
     echo "=== Verifying ldd & versions on ${DUO_HOST} ==="
     ssh "${SSH_OPTS[@]}" "$DUO_HOST" '
 set -euo pipefail
 echo "--- Disk sizes ---"
-du -sh /opt/duosteam/arm64-renpy /opt/duosteam/arm64-electron /opt/duosteam/arm64-hashlink /opt/duosteam/arm64-easyrpg /opt/duosteam/arm64-scummvm /opt/duosteam/arm64-ags /opt/duosteam/arm64-openmw /opt/duosteam/arm64-devilutionx /opt/duosteam/arm64-gzdoom 2>/dev/null || true
+du -sh /opt/duosteam/arm64-renpy /opt/duosteam/arm64-electron /opt/duosteam/arm64-hashlink /opt/duosteam/arm64-easyrpg /opt/duosteam/arm64-scummvm /opt/duosteam/arm64-ags /opt/duosteam/arm64-openmw /opt/duosteam/arm64-devilutionx /opt/duosteam/arm64-uzdoom 2>/dev/null || true
 
 if [ -x /opt/duosteam/arm64-renpy/lib/py3-linux-aarch64/renpy ]; then
     echo "--- RenPy ldd check ---"
@@ -1116,12 +1155,12 @@ if [ -x /opt/duosteam/arm64-devilutionx/devilutionx ]; then
     LD_LIBRARY_PATH=/opt/duosteam/arm64-devilutionx/lib /opt/duosteam/arm64-devilutionx/devilutionx --version
 fi
 
-if [ -x /opt/duosteam/arm64-gzdoom/gzdoom ]; then
-    echo "--- GZDoom ldd check ---"
-    MISSING=$(LD_LIBRARY_PATH=/opt/duosteam/arm64-gzdoom/lib ldd /opt/duosteam/arm64-gzdoom/gzdoom /opt/duosteam/arm64-gzdoom/lib/*.so* 2>&1 | grep "not found" || true)
-    if [ -n "$MISSING" ]; then echo "GZDOOM MISSING LIBS:"; echo "$MISSING"; exit 1; fi
-    echo "GZDoom ldd: OK (0 missing)"
-    LD_LIBRARY_PATH=/opt/duosteam/arm64-gzdoom/lib /opt/duosteam/arm64-gzdoom/gzdoom --version || true
+if [ -x /opt/duosteam/arm64-uzdoom/uzdoom ]; then
+    echo "--- UZDoom ldd check ---"
+    MISSING=$(LD_LIBRARY_PATH=/opt/duosteam/arm64-uzdoom/lib ldd /opt/duosteam/arm64-uzdoom/uzdoom /opt/duosteam/arm64-uzdoom/lib/*.so* 2>&1 | grep "not found" || true)
+    if [ -n "$MISSING" ]; then echo "UZDOOM MISSING LIBS:"; echo "$MISSING"; exit 1; fi
+    echo "UZDoom ldd: OK (0 missing)"
+    LD_LIBRARY_PATH=/opt/duosteam/arm64-uzdoom/lib /opt/duosteam/arm64-uzdoom/uzdoom -version || true
 fi
 '
 fi

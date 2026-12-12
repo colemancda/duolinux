@@ -1,0 +1,55 @@
+From 86af724a54fb4efb11ef7d22dcac7018817ff064 Mon Sep 17 00:00:00 2001
+From: DuoLinux Builder <builder@duolinux.local>
+Date: Sat, 12 Dec 2026 08:33:18 -0700
+Subject: [PATCH 112/122] media: venus: vdec: Start capture after a seek that
+ streams CAPTURE first (0fe4227272)
+
+---
+ drivers/media/platform/qcom/venus/vdec.c | 20 +++++++++++++++++++-
+ 1 file changed, 19 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/media/platform/qcom/venus/vdec.c b/drivers/media/platform/qcom/venus/vdec.c
+index 74591c7a8..ae6c2fc65 100644
+--- a/drivers/media/platform/qcom/venus/vdec.c
++++ b/drivers/media/platform/qcom/venus/vdec.c
+@@ -1133,6 +1133,8 @@ static int vdec_start_capture(struct venus_inst *inst)
+ 
+ static int vdec_start_output(struct venus_inst *inst)
+ {
++	struct vb2_queue *dst_vq;
++	bool cap_waiting;
+ 	int ret;
+ 
+ 	if (inst->codec_state == VENUS_DEC_STATE_SEEK) {
+@@ -1145,11 +1147,27 @@ static int vdec_start_output(struct venus_inst *inst)
+ 		} else {
+ 			inst->codec_state = VENUS_DEC_STATE_DECODING;
+ 
+-			if (inst->streamon_cap) {
++			/*
++			 * If CAPTURE was streamed on first, vdec_start_capture()
++			 * returned early because OUTPUT was not streaming, so
++			 * start the capture side from here.
++			 */
++			dst_vq = v4l2_m2m_get_dst_vq(inst->m2m_ctx);
++			cap_waiting = !inst->streamon_cap && vb2_is_streaming(dst_vq);
++
++			if (inst->streamon_cap || cap_waiting) {
+ 				ret = venus_helper_queue_dpb_bufs(inst);
+ 				if (ret)
+ 					return ret;
+ 			}
++
++			if (cap_waiting) {
++				ret = venus_helper_process_initial_cap_bufs(inst);
++				if (ret)
++					return ret;
++
++				inst->streamon_cap = 1;
++			}
+ 		}
+ 		goto done;
+ 	}
+-- 
+2.53.0
+

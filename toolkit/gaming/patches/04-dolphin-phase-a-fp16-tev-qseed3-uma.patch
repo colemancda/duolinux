@@ -1,16 +1,16 @@
 diff --git a/Source/Core/VideoBackends/Vulkan/VKStreamBuffer.cpp b/Source/Core/VideoBackends/Vulkan/VKStreamBuffer.cpp
-index 3efa00f..9dd5f01 100644
+index 69ce9d6e..257be39f 100644
 --- a/Source/Core/VideoBackends/Vulkan/VKStreamBuffer.cpp
 +++ b/Source/Core/VideoBackends/Vulkan/VKStreamBuffer.cpp
 @@ -5,6 +5,7 @@
  
- #include <algorithm>
- #include <cstdint>
-+#include <cstdlib>
- #include <functional>
- 
  #include "Common/Align.h"
-@@ -50,17 +51,32 @@ bool StreamBuffer::AllocateBuffer()
+ #include "Common/Assert.h"
++#include <cstdlib>
+ #include "Common/MsgHandler.h"
+ 
+ #include "VideoBackends/Vulkan/CommandBufferManager.h"
+@@ -46,17 +47,32 @@ bool StreamBuffer::AllocateBuffer()
        nullptr                                // const uint32_t*        pQueueFamilyIndices
    };
  
@@ -47,17 +47,17 @@ index 3efa00f..9dd5f01 100644
  
    VkBuffer buffer = VK_NULL_HANDLE;
    VmaAllocation alloc = VK_NULL_HANDLE;
-@@ -82,6 +98,9 @@ bool StreamBuffer::AllocateBuffer()
+@@ -78,6 +94,9 @@ bool StreamBuffer::AllocateBuffer()
    m_buffer = buffer;
    m_alloc = alloc;
-   m_host_pointer = reinterpret_cast<u8*>(alloc_info.pMappedData);
+   m_host_pointer = static_cast<u8*>(alloc_info.pMappedData);
 +  VkMemoryPropertyFlags mem_flags = 0;
 +  vmaGetMemoryTypeProperties(g_vulkan_context->GetMemoryAllocator(), alloc_info.memoryType, &mem_flags);
 +  m_is_coherent = duo_uma_ring && ((mem_flags & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT) != 0);
    m_current_offset = 0;
    m_current_gpu_position = 0;
    m_tracked_fences.clear();
-@@ -161,9 +180,11 @@ void StreamBuffer::CommitMemory(u32 final_num_bytes)
+@@ -157,9 +176,11 @@ void StreamBuffer::CommitMemory(u32 final_num_bytes)
    ASSERT(final_num_bytes <= m_last_allocation_size);
  
    // For non-coherent mappings, flush the memory range
@@ -73,7 +73,7 @@ index 3efa00f..9dd5f01 100644
    m_current_offset += final_num_bytes;
  }
 diff --git a/Source/Core/VideoBackends/Vulkan/VKStreamBuffer.h b/Source/Core/VideoBackends/Vulkan/VKStreamBuffer.h
-index 61979c6..6fefd1c 100644
+index 61979c6f..6fefd1c6 100644
 --- a/Source/Core/VideoBackends/Vulkan/VKStreamBuffer.h
 +++ b/Source/Core/VideoBackends/Vulkan/VKStreamBuffer.h
 @@ -46,6 +46,7 @@ private:
@@ -85,7 +85,7 @@ index 61979c6..6fefd1c 100644
    // List of fences and the corresponding positions in the buffer
    std::deque<std::pair<u64, u32>> m_tracked_fences;
 diff --git a/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp b/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp
-index f7260bd..9c5dd93 100644
+index 370e22d1..44b5c3f2 100644
 --- a/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp
 +++ b/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp
 @@ -5,6 +5,8 @@
@@ -96,8 +96,8 @@ index f7260bd..9c5dd93 100644
 +#include <cstdlib>
  
  #include "Common/Assert.h"
- #include "Common/CommonFuncs.h"
-@@ -85,6 +87,28 @@ VkSurfaceKHR SwapChain::CreateVulkanSurface(VkInstance instance, const WindowSys
+ #include "Common/Contains.h"
+@@ -84,6 +86,28 @@ VkSurfaceKHR SwapChain::CreateVulkanSurface(VkInstance instance, const WindowSys
    }
  #endif
  
@@ -126,7 +126,7 @@ index f7260bd..9c5dd93 100644
  #if defined(VK_USE_PLATFORM_ANDROID_KHR)
    if (wsi.type == WindowSystemType::Android)
    {
-@@ -199,6 +223,8 @@ bool SwapChain::SelectSurfaceFormat()
+@@ -198,6 +222,8 @@ bool SwapChain::SelectSurfaceFormat()
    // "g_ActiveConfig" might not have been been updated yet.
    if (g_Config.bHDR && surface_format_RGBA16F_scRGB)
      surface_format = surface_format_RGBA16F_scRGB;
@@ -135,7 +135,7 @@ index f7260bd..9c5dd93 100644
    else if (surface_format_RGB10_A2)
      surface_format = surface_format_RGB10_A2;
    else if (surface_format_RGBA8)
-@@ -300,9 +326,32 @@ bool SwapChain::CreateSwapChain()
+@@ -299,9 +325,32 @@ bool SwapChain::CreateSwapChain()
    VkExtent2D size = surface_capabilities.currentExtent;
    if (size.width == UINT32_MAX)
    {
@@ -171,7 +171,7 @@ index f7260bd..9c5dd93 100644
                            surface_capabilities.maxImageExtent.width);
    size.height = std::clamp(size.height, surface_capabilities.minImageExtent.height,
 diff --git a/Source/Core/VideoBackends/Vulkan/VKVertexManager.cpp b/Source/Core/VideoBackends/Vulkan/VKVertexManager.cpp
-index e18a5ff..3ddd291 100644
+index ea8a1d09..a7a4cd49 100644
 --- a/Source/Core/VideoBackends/Vulkan/VKVertexManager.cpp
 +++ b/Source/Core/VideoBackends/Vulkan/VKVertexManager.cpp
 @@ -4,6 +4,7 @@
@@ -182,7 +182,7 @@ index e18a5ff..3ddd291 100644
  
  #include "Common/Align.h"
  #include "Common/CommonTypes.h"
-@@ -65,13 +66,17 @@ bool VertexManager::Initialize()
+@@ -61,13 +62,17 @@ bool VertexManager::Initialize()
    if (!VertexManagerBase::Initialize())
      return false;
  
@@ -207,19 +207,67 @@ index e18a5ff..3ddd291 100644
    if (!m_vertex_stream_buffer || !m_index_stream_buffer || !m_uniform_stream_buffer)
    {
      PanicAlertFmt("Failed to allocate streaming buffers");
+diff --git a/Source/Core/VideoBackends/Vulkan/VulkanContext.cpp b/Source/Core/VideoBackends/Vulkan/VulkanContext.cpp
+index bd4c823e..67fb4b05 100644
+--- a/Source/Core/VideoBackends/Vulkan/VulkanContext.cpp
++++ b/Source/Core/VideoBackends/Vulkan/VulkanContext.cpp
+@@ -363,6 +363,13 @@ bool VulkanContext::SelectInstanceExtensions(std::vector<const char*>* extension
+     return false;
+   }
+ #endif
++#if defined(VK_USE_PLATFORM_WAYLAND_KHR)
++  if (wstype == WindowSystemType::Wayland &&
++      !AddExtension(VK_KHR_WAYLAND_SURFACE_EXTENSION_NAME, true))
++  {
++    return false;
++  }
++#endif
+ #if defined(VK_USE_PLATFORM_ANDROID_KHR)
+   if (wstype == WindowSystemType::Android &&
+       !AddExtension(VK_KHR_ANDROID_SURFACE_EXTENSION_NAME, true))
+diff --git a/Source/Core/VideoBackends/Vulkan/VulkanEntryPoints.inl b/Source/Core/VideoBackends/Vulkan/VulkanEntryPoints.inl
+index d716ce49..7d58e112 100644
+--- a/Source/Core/VideoBackends/Vulkan/VulkanEntryPoints.inl
++++ b/Source/Core/VideoBackends/Vulkan/VulkanEntryPoints.inl
+@@ -49,6 +49,10 @@ VULKAN_INSTANCE_ENTRY_POINT(vkCreateXlibSurfaceKHR, false)
+ VULKAN_INSTANCE_ENTRY_POINT(vkGetPhysicalDeviceXlibPresentationSupportKHR, false)
+ #endif
+ 
++#if defined(VK_USE_PLATFORM_WAYLAND_KHR)
++VULKAN_INSTANCE_ENTRY_POINT(vkCreateWaylandSurfaceKHR, false)
++#endif
++
+ #if defined(VK_USE_PLATFORM_ANDROID_KHR)
+ VULKAN_INSTANCE_ENTRY_POINT(vkCreateAndroidSurfaceKHR, false)
+ #endif
+diff --git a/Source/Core/VideoBackends/Vulkan/VulkanLoader.h b/Source/Core/VideoBackends/Vulkan/VulkanLoader.h
+index 33784d5d..0f2b79bc 100644
+--- a/Source/Core/VideoBackends/Vulkan/VulkanLoader.h
++++ b/Source/Core/VideoBackends/Vulkan/VulkanLoader.h
+@@ -13,6 +13,10 @@
+ #define VK_USE_PLATFORM_XLIB_KHR
+ #endif
+ 
++#if defined(__linux__) && !defined(ANDROID)
++#define VK_USE_PLATFORM_WAYLAND_KHR
++#endif
++
+ #if defined(ANDROID)
+ #define VK_USE_PLATFORM_ANDROID_KHR
+ #endif
 diff --git a/Source/Core/VideoCommon/FramebufferManager.cpp b/Source/Core/VideoCommon/FramebufferManager.cpp
-index 044b94a..73c23a4 100644
+index 6277598d..a3e53601 100644
 --- a/Source/Core/VideoCommon/FramebufferManager.cpp
 +++ b/Source/Core/VideoCommon/FramebufferManager.cpp
-@@ -4,6 +4,8 @@
+@@ -3,6 +3,8 @@
+ 
  #include "VideoCommon/FramebufferManager.h"
  
- #include <fmt/format.h>
 +#include <cmath>
 +#include <cstdlib>
+ #include <fmt/format.h>
  #include <memory>
  
- #include "Common/ChunkFile.h"
 @@ -192,12 +194,12 @@ unsigned int FramebufferManager::GetEFBScale() const
  
  int FramebufferManager::EFBToScaledX(int x) const
@@ -235,25 +283,26 @@ index 044b94a..73c23a4 100644
  }
  
  float FramebufferManager::EFBToScaledXf(float x) const
-@@ -212,17 +214,26 @@ float FramebufferManager::EFBToScaledYf(float y) const
+@@ -212,17 +214,27 @@ float FramebufferManager::EFBToScaledYf(float y) const
  
- std::tuple<u32, u32> FramebufferManager::CalculateTargetSize()
+ std::tuple<u32, u32> FramebufferManager::CalculateTargetSize(int efb_scale)
  {
--  if (g_ActiveConfig.iEFBScale == EFB_SCALE_AUTO_INTEGRAL)
+-  if (efb_scale == EFB_SCALE_AUTO_INTEGRAL)
 +  static const float duo_frac_scale = []() -> float {
 +    const char* e = std::getenv("DUO_P3A_SCALE");
-+    if (!e || !*e) return 0.0f;
++    if (!e || !*e)
++      return 0.0f;
 +    float v = std::strtof(e, nullptr);
 +    return (v >= 0.5f && v <= 4.0f) ? v : 0.0f;
 +  }();
 +  if (duo_frac_scale > 0.0f)
 +    m_efb_scale = duo_frac_scale;
-+  else if (g_ActiveConfig.iEFBScale == EFB_SCALE_AUTO_INTEGRAL)
++  else if (efb_scale == EFB_SCALE_AUTO_INTEGRAL)
      m_efb_scale = g_presenter->AutoIntegralScale();
    else
-     m_efb_scale = g_ActiveConfig.iEFBScale;
+     m_efb_scale = efb_scale;
  
-   const u32 max_size = g_ActiveConfig.backend_info.MaxTextureSize;
+   const u32 max_size = g_backend_info.MaxTextureSize;
    if (max_size < EFB_WIDTH * m_efb_scale)
 -    m_efb_scale = max_size / EFB_WIDTH;
 +    m_efb_scale = static_cast<float>(max_size / EFB_WIDTH);
@@ -267,18 +316,19 @@ index 044b94a..73c23a4 100644
    return std::make_tuple(new_efb_width, new_efb_height);
  }
 diff --git a/Source/Core/VideoCommon/PixelShaderGen.cpp b/Source/Core/VideoCommon/PixelShaderGen.cpp
-index 0b027b2..13c9a85 100644
+index 669d80e3..0b196c74 100644
 --- a/Source/Core/VideoCommon/PixelShaderGen.cpp
 +++ b/Source/Core/VideoCommon/PixelShaderGen.cpp
-@@ -6,6 +6,7 @@
- #include <algorithm>
- #include <cmath>
- #include <cstdio>
-+#include <cstdlib>
- #include <fmt/format.h>
+@@ -3,6 +3,8 @@
  
+ #include "VideoCommon/PixelShaderGen.h"
+ 
++#include <cstdlib>
++
  #include "Common/Assert.h"
-@@ -381,8 +382,8 @@ void WritePixelShaderCommonHeader(ShaderCode& out, APIType api_type,
+ #include "Common/CommonTypes.h"
+ #include "Common/EnumMap.h"
+@@ -355,8 +357,8 @@ void WritePixelShaderCommonHeader(ShaderCode& out, APIType api_type,
              "\tint4 " I_INDTEXMTX "[6];\n"
              "\tint4 " I_FOGCOLOR ";\n"
              "\tint4 " I_FOGI ";\n"
@@ -289,11 +339,10 @@ index 0b027b2..13c9a85 100644
              "\tfloat4 " I_ZSLOPE ";\n"
              "\tfloat2 " I_EFBSCALE ";\n"
              "\tuint  bpmem_genmode;\n"
-@@ -887,11 +888,255 @@ void WriteCustomShaderStructImpl(ShaderCode* out, u32 num_stages, bool per_pixel
+@@ -729,11 +731,254 @@ uint WrapCoord(int coord, uint wrap, int size) {{
  
  static void WriteStage(ShaderCode& out, const pixel_shader_uid_data* uid_data, int n,
-                        APIType api_type, bool stereo, bool has_custom_shaders);
-+
+                        APIType api_type, bool stereo);
 +static bool CanUseDuoFP16Tev(const pixel_shader_uid_data* uid_data,
 +                             const ShaderHostConfig& host_config, bool has_custom_shaders)
 +{
@@ -546,7 +595,21 @@ index 0b027b2..13c9a85 100644
  static void WriteLogicOp(ShaderCode& out, const pixel_shader_uid_data* uid_data);
  static void WriteLogicOpBlend(ShaderCode& out, const pixel_shader_uid_data* uid_data);
  static void WriteColor(ShaderCode& out, APIType api_type, const pixel_shader_uid_data* uid_data,
-@@ -929,6 +1174,21 @@ ShaderCode GeneratePixelShaderCode(APIType api_type, const ShaderHostConfig& hos
+@@ -741,9 +986,11 @@ static void WriteColor(ShaderCode& out, APIType api_type, const pixel_shader_uid
+ static void WriteBlend(ShaderCode& out, const pixel_shader_uid_data* uid_data);
+ 
+ static void WriteEmulatedFragmentBodyHeader(APIType api_type, const ShaderHostConfig& host_config,
+-                                            const pixel_shader_uid_data* uid_data, ShaderCode& out);
++                                            const pixel_shader_uid_data* uid_data, ShaderCode& out,
++                                            bool use_fp16_tev = false);
+ static void WriteFragmentDefinitions(APIType api_type, const ShaderHostConfig& host_config,
+-                                     const pixel_shader_uid_data* uid_data, ShaderCode& out);
++                                     const pixel_shader_uid_data* uid_data, ShaderCode& out,
++                                     bool use_fp16_tev = false);
+ 
+ ShaderCode GeneratePixelShaderCode(APIType api_type, const ShaderHostConfig& host_config,
+                                    const pixel_shader_uid_data* uid_data,
+@@ -768,6 +1015,21 @@ ShaderCode GeneratePixelShaderCode(APIType api_type, const ShaderHostConfig& hos
  
    out.Write("\n#define sampleTextureWrapper(texmap, uv, layer) "
              "sampleTexture(texmap, samp[texmap], uv, layer)\n");
@@ -568,81 +631,32 @@ index 0b027b2..13c9a85 100644
  
    if (uid_data->ztest == EmulatedZ::ForcedEarly)
    {
-@@ -1058,7 +1318,7 @@ ShaderCode GeneratePixelShaderCode(APIType api_type, const ShaderHostConfig& hos
+@@ -908,8 +1170,9 @@ ShaderCode GeneratePixelShaderCode(APIType api_type, const ShaderHostConfig& hos
+     GenerateLightingShaderHeader(out, uid_data->lighting);
+   }
+ 
+-  WriteFragmentDefinitions(api_type, host_config, uid_data, out);
+-  WriteEmulatedFragmentBodyHeader(api_type, host_config, uid_data, out);
++  const bool use_fp16_tev = CanUseDuoFP16Tev(uid_data, host_config, !custom_contents.shader.empty());
++  WriteFragmentDefinitions(api_type, host_config, uid_data, out, use_fp16_tev);
++  WriteEmulatedFragmentBodyHeader(api_type, host_config, uid_data, out, use_fp16_tev);
+ 
+   if (custom_contents.shader.empty())
+   {
+@@ -927,7 +1190,7 @@ ShaderCode GeneratePixelShaderCode(APIType api_type, const ShaderHostConfig& hos
    }
  
    out.Write("void main()\n{{\n");
 -  out.Write("\tfloat4 rawpos = gl_FragCoord;\n");
 +  out.Write("\thighp float4 rawpos = gl_FragCoord;\n");
  
-   bool has_custom_shaders = false;
-   if (std::any_of(custom_details.shaders.begin(), custom_details.shaders.end(),
-@@ -1102,17 +1362,33 @@ ShaderCode GeneratePixelShaderCode(APIType api_type, const ShaderHostConfig& hos
-     out.Write("\tint layer = 0;\n");
-   }
- 
--  out.Write("\tint4 c0 = " I_COLORS "[1], c1 = " I_COLORS "[2], c2 = " I_COLORS
--            "[3], prev = " I_COLORS "[0];\n"
--            "\tint4 rastemp = int4(0, 0, 0, 0), textemp = int4(0, 0, 0, 0), konsttemp = int4(0, 0, "
--            "0, 0);\n"
--            "\tint3 comp16 = int3(1, 256, 0), comp24 = int3(1, 256, 256*256);\n"
--            "\tint alphabump=0;\n"
--            "\tint3 tevcoord=int3(0, 0, 0);\n"
--            "\tint2 wrappedcoord=int2(0,0), tempcoord=int2(0,0);\n"
--            "\tint4 "
--            "tevin_a=int4(0,0,0,0),tevin_b=int4(0,0,0,0),tevin_c=int4(0,0,0,0),tevin_d=int4(0,0,0,"
--            "0);\n\n");  // tev combiner inputs
-+  const bool use_fp16_tev = CanUseDuoFP16Tev(uid_data, host_config, has_custom_shaders);
-+  bool fp16_reg_clamped_c[4] = {false, false, false, false};
-+  bool fp16_reg_clamped_a[4] = {false, false, false, false};
-+  if (use_fp16_tev)
-+  {
-+    out.Write("\tmediump float4 c0 = float4(" I_COLORS "[1]), c1 = float4(" I_COLORS
-+              "[2]), c2 = float4(" I_COLORS "[3]), prev = float4(" I_COLORS "[0]);\n"
-+              "\tmediump float4 rastemp = float4(0.0), textemp = float4(0.0), konsttemp = float4(0.0);\n"
-+              "\tint alphabump = 0;\n"
-+              "\tint3 tevcoord = int3(0, 0, 0);\n"
-+              "\tint2 wrappedcoord = int2(0, 0), tempcoord = int2(0, 0);\n"
-+              "\tmediump float4 tevin_a = float4(0.0), tevin_b = float4(0.0), tevin_c = float4(0.0), tevin_d = float4(0.0);\n\n");
-+  }
-+  else
-+  {
-+    out.Write("\tint4 c0 = " I_COLORS "[1], c1 = " I_COLORS "[2], c2 = " I_COLORS
-+              "[3], prev = " I_COLORS "[0];\n"
-+              "\tint4 rastemp = int4(0, 0, 0, 0), textemp = int4(0, 0, 0, 0), konsttemp = int4(0, 0, "
-+              "0, 0);\n"
-+              "\tint3 comp16 = int3(1, 256, 0), comp24 = int3(1, 256, 256*256);\n"
-+              "\tint alphabump=0;\n"
-+              "\tint3 tevcoord=int3(0, 0, 0);\n"
-+              "\tint2 wrappedcoord=int2(0,0), tempcoord=int2(0,0);\n"
-+              "\tint4 "
-+              "tevin_a=int4(0,0,0,0),tevin_b=int4(0,0,0,0),tevin_c=int4(0,0,0,0),tevin_d=int4(0,0,0,"
-+              "0);\n\n");  // tev combiner inputs
-+  }
- 
-   // On GLSL, input variables must not be assigned to.
-   // This is why we declare these variables locally instead.
-@@ -1189,7 +1465,14 @@ ShaderCode GeneratePixelShaderCode(APIType api_type, const ShaderHostConfig& hos
-   for (u32 i = 0; i < numStages; i++)
+   if (use_framebuffer_fetch)
    {
-     // Build the equation for this stage
--    WriteStage(out, uid_data, i, api_type, stereo, has_custom_shaders);
-+    if (use_fp16_tev)
-+    {
-+      WriteStageF16(out, uid_data, i, fp16_reg_clamped_c, fp16_reg_clamped_a);
-+    }
-+    else
-+    {
-+      WriteStage(out, uid_data, i, api_type, stereo, has_custom_shaders);
-+    }
-   }
+@@ -993,29 +1256,33 @@ ShaderCode GeneratePixelShaderCode(APIType api_type, const ShaderHostConfig& hos
  
-   {
-@@ -1208,29 +1491,37 @@ ShaderCode GeneratePixelShaderCode(APIType api_type, const ShaderHostConfig& hos
-       out.Write("\tprev.a = {};\n", tev_a_output_table[last_ac.dest]);
-     }
-   }
--  out.Write("\tprev = prev & 255;\n");
+   out.Write("\tDolphinFragmentOutput frag_output;\n");
+   out.Write("\tprocess_fragment(frag_input, frag_output);\n");
+-  out.Write("\tivec4 prev = frag_output.main & 255;\n");
 -
 -  // NOTE: Fragment may not be discarded if alpha test always fails and early depth test is enabled
 -  // (in this case we need to write a depth value if depth test passes regardless of the alpha
@@ -653,15 +667,11 @@ index 0b027b2..13c9a85 100644
    {
 -    WriteAlphaTest(out, uid_data, api_type, uid_data->per_pixel_depth,
 -                   !uid_data->no_dual_src || uid_data->blend_enable);
-+    if (!fp16_reg_clamped_c[0])
-+      out.Write("\tprev.rgb = fract(prev.rgb * 0.00390625) * 256.0;\n");
-+    if (!fp16_reg_clamped_a[0])
-+      out.Write("\tprev.a = fract(prev.a * 0.00390625) * 256.0;\n");
++    out.Write("\tmediump float4 prev = frag_output.main_f16;\n");
 +    if (uid_data->Pretest == AlphaTestResult::Undetermined ||
 +        (uid_data->Pretest == AlphaTestResult::Fail && uid_data->ztest == EmulatedZ::Late))
 +    {
 +      out.Write("\tint4 prev_i_at = int4(0, 0, 0, int(prev.a + 0.5));\n");
-+      // Emit alpha test against prev.a via temporary macro remap
 +      out.Write("#define prev prev_i_at\n");
 +      WriteAlphaTest(out, uid_data, api_type, uid_data->per_pixel_depth,
 +                     !uid_data->no_dual_src || uid_data->blend_enable);
@@ -671,7 +681,7 @@ index 0b027b2..13c9a85 100644
 +  }
 +  else
 +  {
-+    out.Write("\tprev = prev & 255;\n");
++    out.Write("\tivec4 prev = frag_output.main & 255;\n");
 +    if (uid_data->Pretest == AlphaTestResult::Undetermined ||
 +        (uid_data->Pretest == AlphaTestResult::Fail && uid_data->ztest == EmulatedZ::Late))
 +    {
@@ -697,7 +707,7 @@ index 0b027b2..13c9a85 100644
  
    if (uid_data->zfreeze)
    {
-@@ -1261,9 +1552,9 @@ ShaderCode GeneratePixelShaderCode(APIType api_type, const ShaderHostConfig& hos
+@@ -1046,9 +1313,9 @@ ShaderCode GeneratePixelShaderCode(APIType api_type, const ShaderHostConfig& hos
    else
    {
      if (!host_config.backend_reversed_depth_range)
@@ -709,16 +719,16 @@ index 0b027b2..13c9a85 100644
    }
    out.Write("\tzCoord = clamp(zCoord, 0, 0xFFFFFF);\n");
  
-@@ -1313,7 +1604,7 @@ ShaderCode GeneratePixelShaderCode(APIType api_type, const ShaderHostConfig& hos
+@@ -1099,7 +1366,7 @@ ShaderCode GeneratePixelShaderCode(APIType api_type, const ShaderHostConfig& hos
          "\tprev.rgb = (prev.rgb - (prev.rgb >> 6)) + (dither.x ^ dither.y) * 2 + dither.y;\n");
    }
  
 -  WriteFog(out, uid_data);
 +  WriteFog(out, uid_data, use_fp16_tev);
  
-   for (std::size_t i = 0; i < custom_details.shaders.size(); i++)
-   {
-@@ -1340,7 +1631,27 @@ ShaderCode GeneratePixelShaderCode(APIType api_type, const ShaderHostConfig& hos
+   if (uid_data->logic_op_enable)
+     WriteLogicOp(out, uid_data);
+@@ -1109,7 +1376,27 @@ ShaderCode GeneratePixelShaderCode(APIType api_type, const ShaderHostConfig& hos
    // Write the color and alpha values to the framebuffer
    // If using shader blend, we still use the separate alpha
    const bool use_dual_source = !uid_data->no_dual_src || uid_data->blend_enable;
@@ -747,7 +757,7 @@ index 0b027b2..13c9a85 100644
  
    if (uid_data->blend_enable)
      WriteBlend(out, uid_data);
-@@ -1961,7 +2272,7 @@ constexpr Common::EnumMap<const char*, FogType::BackwardsExpSq> tev_fog_funcs_ta
+@@ -1692,7 +1979,7 @@ constexpr Common::EnumMap<const char*, FogType::BackwardsExpSq> tev_fog_funcs_ta
      "\tfog = 1.0 - fog;\n   fog = exp2(-8.0 * fog * fog);\n"  // backward exp2
  };
  
@@ -756,7 +766,7 @@ index 0b027b2..13c9a85 100644
  {
    if (uid_data->fog_fsel == FogType::Off)
      return;  // no Fog
-@@ -1977,14 +2288,14 @@ static void WriteFog(ShaderCode& out, const pixel_shader_uid_data* uid_data)
+@@ -1708,14 +1995,14 @@ static void WriteFog(ShaderCode& out, const pixel_shader_uid_data* uid_data)
      // renderer)
      //       Maybe we want to use "ze = (A << B_SHF)/((B << B_SHF) - Zs)" instead?
      //       That's equivalent, but keeps the lower bits of Zs.
@@ -773,7 +783,7 @@ index 0b027b2..13c9a85 100644
    }
  
    // x_adjust = sqrt((x-center)^2 + k^2)/k
-@@ -1992,18 +2303,18 @@ static void WriteFog(ShaderCode& out, const pixel_shader_uid_data* uid_data)
+@@ -1723,18 +2010,18 @@ static void WriteFog(ShaderCode& out, const pixel_shader_uid_data* uid_data)
    if (uid_data->fog_RangeBaseEnabled)
    {
      out.SetConstantsUsed(C_FOGF, C_FOGF);
@@ -799,7 +809,7 @@ index 0b027b2..13c9a85 100644
  
    if (uid_data->fog_fsel >= FogType::Exp)
    {
-@@ -2015,8 +2326,15 @@ static void WriteFog(ShaderCode& out, const pixel_shader_uid_data* uid_data)
+@@ -1746,8 +2033,15 @@ static void WriteFog(ShaderCode& out, const pixel_shader_uid_data* uid_data)
        WARN_LOG_FMT(VIDEO, "Unknown Fog Type! {}", uid_data->fog_fsel);
    }
  
@@ -817,8 +827,130 @@ index 0b027b2..13c9a85 100644
  }
  
  static void WriteLogicOp(ShaderCode& out, const pixel_shader_uid_data* uid_data)
+@@ -1916,7 +2210,8 @@ static void WriteBlend(ShaderCode& out, const pixel_shader_uid_data* uid_data)
+ }
+ 
+ void WriteFragmentBody(APIType api_type, const ShaderHostConfig& host_config,
+-                       const pixel_shader_uid_data* uid_data, ShaderCode& out)
++                       const pixel_shader_uid_data* uid_data, ShaderCode& out,
++                       bool use_fp16_tev = false)
+ {
+   const bool per_pixel_lighting = host_config.per_pixel_lighting;
+   const bool stereo = host_config.stereo;
+@@ -1926,17 +2221,33 @@ void WriteFragmentBody(APIType api_type, const ShaderHostConfig& host_config,
+   out.Write("\tvec4 col1 = frag_input.color_1;\n");
+   out.Write("\tint layer = frag_input.layer;\n");
+ 
+-  out.Write("\tint4 c0 = " I_COLORS "[1], c1 = " I_COLORS "[2], c2 = " I_COLORS
+-            "[3], prev = " I_COLORS "[0];\n"
+-            "\tint4 rastemp = int4(0, 0, 0, 0), rawtextemp = int4(0, 0, 0, 0), "
+-            "textemp = int4(0, 0, 0, 0), konsttemp = int4(0, 0, 0, 0);\n"
+-            "\tint3 comp16 = int3(1, 256, 0), comp24 = int3(1, 256, 256*256);\n"
+-            "\tint alphabump=0;\n"
+-            "\tint3 tevcoord=int3(0, 0, 0);\n"
+-            "\tint2 wrappedcoord=int2(0,0), tempcoord=int2(0,0);\n"
+-            "\tint4 "
+-            "tevin_a=int4(0,0,0,0),tevin_b=int4(0,0,0,0),tevin_c=int4(0,0,0,0),tevin_d=int4(0,0,0,"
+-            "0);\n\n");  // tev combiner inputs
++  bool fp16_reg_clamped_c[4] = {false, false, false, false};
++  bool fp16_reg_clamped_a[4] = {false, false, false, false};
++  if (use_fp16_tev)
++  {
++    out.Write("\tmediump float4 c0 = float4(" I_COLORS "[1]), c1 = float4(" I_COLORS
++              "[2]), c2 = float4(" I_COLORS "[3]), prev = float4(" I_COLORS "[0]);\n"
++              "\tmediump float4 rastemp = float4(0.0), textemp = float4(0.0), konsttemp = float4(0.0);\n"
++              "\tint4 rawtextemp = int4(0, 0, 0, 0);\n"
++              "\tint alphabump = 0;\n"
++              "\tint3 tevcoord = int3(0, 0, 0);\n"
++              "\tint2 wrappedcoord = int2(0, 0), tempcoord = int2(0, 0);\n"
++              "\tmediump float4 tevin_a = float4(0.0), tevin_b = float4(0.0), tevin_c = float4(0.0), tevin_d = float4(0.0);\n\n");
++  }
++  else
++  {
++    out.Write("\tint4 c0 = " I_COLORS "[1], c1 = " I_COLORS "[2], c2 = " I_COLORS
++              "[3], prev = " I_COLORS "[0];\n"
++              "\tint4 rastemp = int4(0, 0, 0, 0), rawtextemp = int4(0, 0, 0, 0), "
++              "textemp = int4(0, 0, 0, 0), konsttemp = int4(0, 0, 0, 0);\n"
++              "\tint3 comp16 = int3(1, 256, 0), comp24 = int3(1, 256, 256*256);\n"
++              "\tint alphabump=0;\n"
++              "\tint3 tevcoord=int3(0, 0, 0);\n"
++              "\tint2 wrappedcoord=int2(0,0), tempcoord=int2(0,0);\n"
++              "\tint4 "
++              "tevin_a=int4(0,0,0,0),tevin_b=int4(0,0,0,0),tevin_c=int4(0,0,0,0),tevin_d=int4(0,0,0,"
++              "0);\n\n");  // tev combiner inputs
++  }
+ 
+   if (per_pixel_lighting)
+   {
+@@ -2012,7 +2323,10 @@ void WriteFragmentBody(APIType api_type, const ShaderHostConfig& host_config,
+   for (u32 i = 0; i < numStages; i++)
+   {
+     // Build the equation for this stage
+-    WriteStage(out, uid_data, i, api_type, stereo);
++    if (use_fp16_tev)
++      WriteStageF16(out, uid_data, i, fp16_reg_clamped_c, fp16_reg_clamped_a);
++    else
++      WriteStage(out, uid_data, i, api_type, stereo);
+   }
+ 
+   {
+@@ -2033,11 +2347,24 @@ void WriteFragmentBody(APIType api_type, const ShaderHostConfig& host_config,
+   }
+ 
+   out.Write("\tfrag_output.last_texture = rawtextemp;\n");
+-  out.Write("\tfrag_output.main = prev;\n");
++  if (use_fp16_tev)
++  {
++    if (!fp16_reg_clamped_c[0])
++      out.Write("\tprev.rgb = fract(prev.rgb * 0.00390625) * 256.0;\n");
++    if (!fp16_reg_clamped_a[0])
++      out.Write("\tprev.a = fract(prev.a * 0.00390625) * 256.0;\n");
++    out.Write("\tfrag_output.main_f16 = prev;\n");
++    out.Write("\tfrag_output.main = int4(0, 0, 0, 0);\n");
++  }
++  else
++  {
++    out.Write("\tfrag_output.main = prev;\n");
++  }
+ }
+ 
+ static void WriteFragmentDefinitions(APIType api_type, const ShaderHostConfig& host_config,
+-                                     const pixel_shader_uid_data* uid_data, ShaderCode& out)
++                                     const pixel_shader_uid_data* uid_data, ShaderCode& out,
++                                     bool use_fp16_tev)
+ {
+   out.Write("struct DolphinLightData\n");
+   out.Write("{{\n");
+@@ -2078,6 +2405,8 @@ static void WriteFragmentDefinitions(APIType api_type, const ShaderHostConfig& h
+   out.Write("struct DolphinFragmentOutput\n");
+   out.Write("{{\n");
+   out.Write("\tivec4 main;\n");
++  if (use_fp16_tev)
++    out.Write("\tmediump float4 main_f16;\n");
+   out.Write("\tivec4 last_texture;\n");
+   out.Write("}};\n\n");
+ 
+@@ -2093,7 +2422,8 @@ static void WriteFragmentDefinitions(APIType api_type, const ShaderHostConfig& h
+ }
+ 
+ static void WriteEmulatedFragmentBodyHeader(APIType api_type, const ShaderHostConfig& host_config,
+-                                            const pixel_shader_uid_data* uid_data, ShaderCode& out)
++                                            const pixel_shader_uid_data* uid_data, ShaderCode& out,
++                                            bool use_fp16_tev)
+ {
+   constexpr std::string_view emulated_fragment_definition =
+       "void dolphin_process_emulated_fragment(in DolphinFragmentInput frag_input, out "
+@@ -2101,7 +2431,7 @@ static void WriteEmulatedFragmentBodyHeader(APIType api_type, const ShaderHostCo
+   out.Write("{}\n", emulated_fragment_definition);
+   out.Write("{{\n");
+ 
+-  WriteFragmentBody(api_type, host_config, uid_data, out);
++  WriteFragmentBody(api_type, host_config, uid_data, out, use_fp16_tev);
+ 
+   out.Write("}}\n");
+ }
 diff --git a/Source/Core/VideoCommon/PostProcessing.cpp b/Source/Core/VideoCommon/PostProcessing.cpp
-index e7ff694..bb81413 100644
+index b4e80e46..1ba341b5 100644
 --- a/Source/Core/VideoCommon/PostProcessing.cpp
 +++ b/Source/Core/VideoCommon/PostProcessing.cpp
 @@ -3,6 +3,7 @@
@@ -829,7 +961,7 @@ index e7ff694..bb81413 100644
  #include <sstream>
  #include <string>
  #include <string_view>
-@@ -976,6 +977,50 @@ bool PostProcessing::CompilePixelShader()
+@@ -979,6 +980,50 @@ bool PostProcessing::CompilePixelShader()
      m_default_uniform_staging_buffer.resize(0);
    }
  
@@ -869,7 +1001,7 @@ index e7ff694..bb81413 100644
 +    m_config.LoadDefaultShader();
 +    m_pixel_shader = g_gfx->CreateShaderFromSource(
 +        ShaderStage::Pixel, GetHeader(true) + std::string(kDuoRcasShader) + GetFooter(),
-+        "DuoLinux Phase A FP16 RCAS Shader");
++        nullptr, "DuoLinux Phase A FP16 RCAS Shader");
 +    if (m_pixel_shader)
 +    {
 +      m_uniform_staging_buffer.resize(CalculateUniformsSize(true));

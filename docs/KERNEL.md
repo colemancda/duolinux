@@ -1,8 +1,24 @@
 # Kernel
 
-## Current Production: Lean `K1` `7.2.11-nf-va48-a73-p3` (`2026-12-12`, Wave 1 OSS Integration)
+## Current Production: Lean `K1` `7.3.8-nf-va48-a73` (`2026-12-12`, Wave 2 OSS Integration)
 
-Production DuoLinux runs the custom-compiled Lean `K1` kernel **`7.2.11-nf-va48-a73-p3`** — built with **Clang `21.1.8` ThinLTO**, **`VA_BITS=48`** (required for modern FEX-Emu / Wine64 / emulator JIT address spaces), `NR_CPUS=8`, `NUMA=n`, `KVM=n`, zero stack canaries (`CONFIG_STACKPROTECTOR=n`), `-74.3%` fewer modules, and **`125` device/platform/upstream patches** (`0001..0125` under [`kernel/patches/7.2.11/`](../kernel/patches/7.2.11/README.md)):
+Production DuoLinux runs the custom-compiled Lean `K1` kernel **`7.3.8-nf-va48-a73`** — cleanly rebased onto stable **`linux-7.3.8`** with **Clang `21.1.8` ThinLTO**, **`VA_BITS=48`**, `NR_CPUS=8`, `NUMA=n`, `KVM=n`, zero stack canaries (`CONFIG_STACKPROTECTOR=n`), `0` dead `paciasp` NOPs, and **`122` patches** (`0001..0122` under [`kernel/patches/7.3.8/`](../kernel/patches/7.3.8/README.md); `7.2.11-nf-va48-a73-p3` remains archived under [`kernel/patches/7.2.11/`](../kernel/patches/7.2.11/README.md) as an intact fallback):
+
+| Item | Production Value (`Wave 2 7.3.8`, `2026-12-12`) |
+|---|---|
+| Kernel | **`7.3.8-nf-va48-a73`** (`Clang 21.1.8 ThinLTO`, `KCFLAGS="-mtune=cortex-a73"`, `VA_BITS=48`, `paciasp_count=0`, `298` merged-`/usr` `.ko` modules) |
+| Patch series | **`122` patches (`0001..0122`)**: 8 Wave 1 patches dropped as already upstream in `7.3.8` (including mainline Q6DSP stall fixes **`222d04cf55`** + **`54e89fab72`**), refreshed ROCKNIX 7.3 board/panel/DP/charger/audio patches, 3 new Wave 2 upstream integrations (`f29b683543` Q6ASM 24-bit PCM V4/V5, `79b4a2b1af` SM6125 QUSB2 PHY, `7310014d52` built-in `qcom_pd_mapper` SM6125), folded `0083` `sm6125_res` Linux 7.3 Venus fix (`.opp_pmdomain_num = 1`, `.cp_*`, `.dec/enc_nodename`), and 100% of Wave 1 DuoLinux wins preserved (`DPU 0.00 IRQ/s`, `BWMONv4 zone1_thres_count=3`, `DP-1 8 bpc` + `gpio100` HPD, `tsens0 uplow GIC_SPI 275`, `Venus 460 MHz` + 7 V4L2/HFI fixes, `qcom_smbx` thresholds) |
+| Device tree | **`sm6125-retroid-pocket-duo-lite-73-phase2b.dtb`** — verified **`600 / 600` exact node parity** vs `7.2.11 p3` merged DTB (natural CPU order `cpu@0..3, cpu@100..103`, `C51` caches, `C52` 4-OPP bwmon, stock `950 MHz` GPU OPPs, sole semantic property upgrade `79b4a2b1af` QUSB2) |
+| Boot time & Q6DSP proof | **`2.420 s`** kernel boot (`-45 ms` vs `7.2.11 p3`); **Q6DSP 32 s `S24_LE` + 5× stop/drop/restart = `0` stalls / `0` `-EBUSY` / `0` xruns / `0` `0x100f6`**; `duobench_cpu_x64` **`670.89 ms` Max Perf record (`+3.2%`)**; **`23/23` health & `52/52` persistence PASS** |
+| Initrd & rollback | External initrd contains **no modules** (all boot-critical drivers remain `=y`); atomic `.bak-7211-p3` kernel/DTB + `/usr/lib/modules/7.2.11-nf-va48-a73-p3` preserved on FAT/rootfs for 1-command rollback |
+
+See [benchmarks/upstream_oss_wave2_integration_matrix.md](benchmarks/upstream_oss_wave2_integration_matrix.md) and [benchmarks/upstream_oss_wave1_integration_matrix.md](benchmarks/upstream_oss_wave1_integration_matrix.md) for the full Wave 1 + Wave 2 live A/B matrices.
+
+---
+
+## Archived Fallback: Lean `K1` `7.2.11-nf-va48-a73-p3` (`2026-12-12`, Wave 1 OSS Integration)
+
+Prior production kernel **`7.2.11-nf-va48-a73-p3`** (`125` patches `0001..0125` under [`kernel/patches/7.2.11/`](../kernel/patches/7.2.11/README.md)) remains preserved in git and on-device (`.bak-7211-p3`) as a verified fallback:
 
 | Item | Production Value (`Wave 1 p3`, `2026-12-12`) |
 |---|---|

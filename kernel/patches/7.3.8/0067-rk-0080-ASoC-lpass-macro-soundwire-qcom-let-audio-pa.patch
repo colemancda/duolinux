@@ -1,0 +1,162 @@
+From 9d07676e2274d967544580eb05260feed17606c6 Mon Sep 17 00:00:00 2001
+From: DuoLinux Builder <builder@duolinux.local>
+Date: Sat, 12 Dec 2026 08:30:52 -0700
+Subject: [PATCH 067/122] rk: 0080 ASoC: lpass-macro/soundwire-qcom: let audio
+ path power down (7.3 rebased)
+
+---
+ drivers/soundwire/qcom.c           | 17 +++++++++++++++++
+ sound/soc/codecs/lpass-rx-macro.c  | 17 +++++++++++++++++
+ sound/soc/codecs/lpass-tx-macro.c  | 17 +++++++++++++++++
+ sound/soc/codecs/lpass-va-macro.c  | 17 +++++++++++++++++
+ sound/soc/codecs/lpass-wsa-macro.c | 17 +++++++++++++++++
+ 5 files changed, 85 insertions(+)
+
+diff --git a/drivers/soundwire/qcom.c b/drivers/soundwire/qcom.c
+index c5e48e8a8..930d0d06c 100644
+--- a/drivers/soundwire/qcom.c
++++ b/drivers/soundwire/qcom.c
+@@ -1827,7 +1827,24 @@ static int __maybe_unused swrm_runtime_suspend(struct device *dev)
+ 	return 0;
+ }
+ 
++static int __maybe_unused swrm_suspend(struct device *dev)
++{
++	if (pm_runtime_status_suspended(dev))
++		return 0;
++
++	return swrm_runtime_suspend(dev);
++}
++
++static int __maybe_unused swrm_resume(struct device *dev)
++{
++	if (pm_runtime_status_suspended(dev))
++		return 0;
++
++	return swrm_runtime_resume(dev);
++}
++
+ static const struct dev_pm_ops swrm_dev_pm_ops = {
++	SET_SYSTEM_SLEEP_PM_OPS(swrm_suspend, swrm_resume)
+ 	SET_RUNTIME_PM_OPS(swrm_runtime_suspend, swrm_runtime_resume, NULL)
+ };
+ 
+diff --git a/sound/soc/codecs/lpass-rx-macro.c b/sound/soc/codecs/lpass-rx-macro.c
+index 1737d525c..adefcfbb5 100644
+--- a/sound/soc/codecs/lpass-rx-macro.c
++++ b/sound/soc/codecs/lpass-rx-macro.c
+@@ -3996,7 +3996,24 @@ static int rx_macro_runtime_resume(struct device *dev)
+ 	return 0;
+ }
+ 
++static int rx_macro_suspend(struct device *dev)
++{
++	if (pm_runtime_status_suspended(dev))
++		return 0;
++
++	return rx_macro_runtime_suspend(dev);
++}
++
++static int rx_macro_resume(struct device *dev)
++{
++	if (pm_runtime_status_suspended(dev))
++		return 0;
++
++	return rx_macro_runtime_resume(dev);
++}
++
+ static const struct dev_pm_ops rx_macro_pm_ops = {
++	SYSTEM_SLEEP_PM_OPS(rx_macro_suspend, rx_macro_resume)
+ 	RUNTIME_PM_OPS(rx_macro_runtime_suspend, rx_macro_runtime_resume, NULL)
+ };
+ 
+diff --git a/sound/soc/codecs/lpass-tx-macro.c b/sound/soc/codecs/lpass-tx-macro.c
+index a8e83eb60..7e2b63e33 100644
+--- a/sound/soc/codecs/lpass-tx-macro.c
++++ b/sound/soc/codecs/lpass-tx-macro.c
+@@ -2434,7 +2434,24 @@ static int tx_macro_runtime_resume(struct device *dev)
+ 	return 0;
+ }
+ 
++static int tx_macro_suspend(struct device *dev)
++{
++	if (pm_runtime_status_suspended(dev))
++		return 0;
++
++	return tx_macro_runtime_suspend(dev);
++}
++
++static int tx_macro_resume(struct device *dev)
++{
++	if (pm_runtime_status_suspended(dev))
++		return 0;
++
++	return tx_macro_runtime_resume(dev);
++}
++
+ static const struct dev_pm_ops tx_macro_pm_ops = {
++	SYSTEM_SLEEP_PM_OPS(tx_macro_suspend, tx_macro_resume)
+ 	RUNTIME_PM_OPS(tx_macro_runtime_suspend, tx_macro_runtime_resume, NULL)
+ };
+ 
+diff --git a/sound/soc/codecs/lpass-va-macro.c b/sound/soc/codecs/lpass-va-macro.c
+index dbc5795b9..075f2011b 100644
+--- a/sound/soc/codecs/lpass-va-macro.c
++++ b/sound/soc/codecs/lpass-va-macro.c
+@@ -1764,7 +1764,24 @@ static int va_macro_runtime_resume(struct device *dev)
+ }
+ 
+ 
++static int va_macro_suspend(struct device *dev)
++{
++	if (pm_runtime_status_suspended(dev))
++		return 0;
++
++	return va_macro_runtime_suspend(dev);
++}
++
++static int va_macro_resume(struct device *dev)
++{
++	if (pm_runtime_status_suspended(dev))
++		return 0;
++
++	return va_macro_runtime_resume(dev);
++}
++
+ static const struct dev_pm_ops va_macro_pm_ops = {
++	SYSTEM_SLEEP_PM_OPS(va_macro_suspend, va_macro_resume)
+ 	RUNTIME_PM_OPS(va_macro_runtime_suspend, va_macro_runtime_resume, NULL)
+ };
+ 
+diff --git a/sound/soc/codecs/lpass-wsa-macro.c b/sound/soc/codecs/lpass-wsa-macro.c
+index f7dad096b..264263b64 100644
+--- a/sound/soc/codecs/lpass-wsa-macro.c
++++ b/sound/soc/codecs/lpass-wsa-macro.c
+@@ -2888,7 +2888,24 @@ static int wsa_macro_runtime_resume(struct device *dev)
+ 	return 0;
+ }
+ 
++static int wsa_macro_suspend(struct device *dev)
++{
++	if (pm_runtime_status_suspended(dev))
++		return 0;
++
++	return wsa_macro_runtime_suspend(dev);
++}
++
++static int wsa_macro_resume(struct device *dev)
++{
++	if (pm_runtime_status_suspended(dev))
++		return 0;
++
++	return wsa_macro_runtime_resume(dev);
++}
++
+ static const struct dev_pm_ops wsa_macro_pm_ops = {
++	SYSTEM_SLEEP_PM_OPS(wsa_macro_suspend, wsa_macro_resume)
+ 	RUNTIME_PM_OPS(wsa_macro_runtime_suspend, wsa_macro_runtime_resume, NULL)
+ };
+ 
+-- 
+2.53.0
+

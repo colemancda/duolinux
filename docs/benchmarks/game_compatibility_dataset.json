@@ -1026,7 +1026,7 @@
       "pct_of_target": 99.7,
       "status": "Locked",
       "date_tested": "2026-12-10",
-      "notes": "Matched fd48507 RetroArch SwanStation 4x HD + libduo_sched.so v2: Bal 59.80 avg / 59.82 med (50.0% GPU, 0.00% KWin, PWM 26) vs Max 59.80 avg / 59.78 med (50.3% GPU, PWM 58); 0 audio drops"
+      "notes": "Matched fd48507 RetroArch SwanStation 4x HD + libduo_sched.so v2: Bal 59.80 avg / 59.82 med (50.0% GPU, 0.00% KWin, PWM 26) vs Max 59.80 avg / 59.78 med (50.3% GPU, PWM 58); Wave 2 RetroArch v1.22.2 (WebDAV + PipeWire, env -u PIPEWIRE_LATENCY) verified -73% CPU / -8.1 C / +2.14 1%L on 4x boot/3D intro; 0 audio drops"
     },
     {
       "game": "Chrono Cross",
@@ -1206,7 +1206,7 @@
       "pct_of_target": 86.7,
       "status": "Playable",
       "date_tested": "2026-12-10",
-      "notes": "Matched fd48507 Dolphin Phase A (--hd2x): Bal 26.01 avg / 26.05 med (90.4% GPU, PWM 47) vs Max 25.93 avg / 25.97 med (1% low 24.82, SD 0.33 ms, 90.4% GPU, PWM 87); GPU-bound parity (+40.4% over pre-Phase A 18.53; use --hd15 for locked 30 FPS HD)"
+      "notes": "Matched fd48507 Dolphin Phase A (--hd2x): Bal 26.01 avg / 26.05 med (90.4% GPU, PWM 47) vs Max 25.93 avg / 25.97 med (1% low 24.82, SD 0.33 ms, 90.4% GPU, PWM 87); Wave 2 Dolphin 2609-374 (cfa6508ddd16, #14806 JitRegCache + Cubeb + rebased 03/04) verified +16.1% uncapped FPS (43.33->50.32 Bal / 50.71 Max), -44.7% SD, and -37% PWM at capped 30 FPS on 2x Outset flyover; use --hd15 for locked 30 FPS HD"
     },
     {
       "game": "The Legend of Zelda: Twilight Princess",

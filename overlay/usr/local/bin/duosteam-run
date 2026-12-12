@@ -3535,6 +3535,7 @@ provision_prefix() {
                     cp --remove-destination -f "/usr/lib/wine/i386-windows/ddraw.dll" "$sys64/ddraw.dll" 2>/dev/null || true
                 fi
                 cp --remove-destination -f /opt/duosteam/dxvk-2.7.1/x32/{d3d8,d3d9,d3d10core,d3d11,dxgi}.dll "$sys64/" 2>/dev/null || true
+                cp --remove-destination -f /opt/duosteam/vkd3d-proton/x32/{d3d12,d3d12core}.dll "$sys64/" 2>/dev/null || true
                 ;;
             wined3d-gl|wined3d-vk|native)
                 for f in ddraw.dll d3d8.dll d3d9.dll d3d10core.dll d3d11.dll d3d12.dll d3d12core.dll dxgi.dll; do

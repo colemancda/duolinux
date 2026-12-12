@@ -1,0 +1,26 @@
+From 12cb44c69e6c5d611256468d1fbdb3be31d3a2c9 Mon Sep 17 00:00:00 2001
+From: DuoLinux Builder <builder@duolinux.local>
+Date: Sat, 12 Dec 2026 08:30:37 -0700
+Subject: [PATCH 039/122] rk: 0052 ASoC: qcom: common: enable jack detection
+ for mi2s (7.3 rebased)
+
+---
+ sound/soc/qcom/common.c | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/sound/soc/qcom/common.c b/sound/soc/qcom/common.c
+index 83b745f61..f27b498ed 100644
+--- a/sound/soc/qcom/common.c
++++ b/sound/soc/qcom/common.c
+@@ -418,6 +418,8 @@ int qcom_snd_wcd_jack_setup(struct snd_soc_pcm_runtime *rtd,
+ 
+ 	switch (cpu_dai->id) {
+ 	case LPI_MI2S_RX_0:
++	case PRIMARY_MI2S_RX ... QUATERNARY_MI2S_TX:
++	case QUINARY_MI2S_RX ... QUINARY_MI2S_TX:
+ 	case TX_CODEC_DMA_TX_0:
+ 	case TX_CODEC_DMA_TX_1:
+ 	case TX_CODEC_DMA_TX_2:
+-- 
+2.53.0
+

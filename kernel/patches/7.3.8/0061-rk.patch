@@ -1,0 +1,54 @@
+From bcb7d1a8edbc6337941d49f3c58f08a2c5c8ab0b Mon Sep 17 00:00:00 2001
+From: DuoLinux Builder <builder@duolinux.local>
+Date: Sat, 12 Dec 2026 08:30:48 -0700
+Subject: [PATCH 061/122] rk:
+
+---
+ drivers/clk/qcom/gcc-sm6125.c | 10 +++-------
+ 1 file changed, 3 insertions(+), 7 deletions(-)
+
+diff --git a/drivers/clk/qcom/gcc-sm6125.c b/drivers/clk/qcom/gcc-sm6125.c
+index 07bb1e5c4..14ab55248 100644
+--- a/drivers/clk/qcom/gcc-sm6125.c
++++ b/drivers/clk/qcom/gcc-sm6125.c
+@@ -817,10 +817,6 @@ static struct clk_rcg2 gcc_camss_vfe1_clk_src = {
+ };
+ 
+ static const struct freq_tbl ftbl_gcc_gp1_clk_src[] = {
+-	F(25000000, P_GPLL0_OUT_AUX2, 12, 0, 0),
+-	F(50000000, P_GPLL0_OUT_AUX2, 6, 0, 0),
+-	F(100000000, P_GPLL0_OUT_EARLY, 6, 0, 0),
+-	F(200000000, P_GPLL0_OUT_EARLY, 3, 0, 0),
+ 	{ }
+ };
+ 
+@@ -834,7 +830,7 @@ static struct clk_rcg2 gcc_gp1_clk_src = {
+ 		.name = "gcc_gp1_clk_src",
+ 		.parent_data = gcc_parent_data_2,
+ 		.num_parents = ARRAY_SIZE(gcc_parent_data_2),
+-		.ops = &clk_rcg2_ops,
++		.ops = &clk_rcg2_gp_ops,
+ 	},
+ };
+ 
+@@ -848,7 +844,7 @@ static struct clk_rcg2 gcc_gp2_clk_src = {
+ 		.name = "gcc_gp2_clk_src",
+ 		.parent_data = gcc_parent_data_2,
+ 		.num_parents = ARRAY_SIZE(gcc_parent_data_2),
+-		.ops = &clk_rcg2_ops,
++		.ops = &clk_rcg2_gp_ops,
+ 	},
+ };
+ 
+@@ -862,7 +858,7 @@ static struct clk_rcg2 gcc_gp3_clk_src = {
+ 		.name = "gcc_gp3_clk_src",
+ 		.parent_data = gcc_parent_data_2,
+ 		.num_parents = ARRAY_SIZE(gcc_parent_data_2),
+-		.ops = &clk_rcg2_ops,
++		.ops = &clk_rcg2_gp_ops,
+ 	},
+ };
+ 
+-- 
+2.53.0
+

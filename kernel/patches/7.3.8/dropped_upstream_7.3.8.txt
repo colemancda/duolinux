@@ -1,0 +1,8 @@
+DROPPED (upstream in 7.3.8): 0007-rk-0007-clk-qcom-gcc-sm6115-set-hw-ctrl-trigger-for-.patch — clk: qcom: gcc-sm6115: hw-ctrl trigger already in 7.3.8
+DROPPED (upstream in 7.3.8): 0014-rk-0015-dts-sm6115-add-venus-video-codec-node.patch.patch — dts: sm6115: venus video-codec node already in 7.3.8
+DROPPED (upstream in 7.3.8): 0035-rk-0041-ASoC-qcom-qdsp6-q6afe-fix-clk-vote-response-.patch — ASoC: qcom: qdsp6: q6afe: clk vote response fix (f3c7bee984) already in 7.3.8
+DROPPED (upstream in 7.3.8): 0104-drm-msm-a6xx-fix-use-after-free-of-OPP-in-a6xx_pm_re.patch — mainline 8128ae7af6 already in 7.3.8
+DROPPED (upstream in 7.3.8): 0105-drm-msm-a6xx-check-pm_runtime_resume_and_get-during-.patch — mainline e2f57c576f already in 7.3.8
+DROPPED (upstream in 7.3.8): 0106-ASoC-qcom-q6dsp-lpass-clocks-Set-driver-data-before-.patch — mainline bd6e011c81 already in 7.3.8
+DROPPED (upstream in 7.3.8): 0108-ASoC-qcom-q6asm-dai-wrap-the-position-of-a-full-ring.patch — mainline 222d04cf55 (Q6DSP stall fix #1) already in 7.3.8
+DROPPED (upstream in 7.3.8): 0109-ASoC-qcom-q6asm-Reset-PCM-positions-when-preparing-a.patch — mainline 54e89fab72 (Q6DSP stall fix #2) already in 7.3.8

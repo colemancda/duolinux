@@ -1,0 +1,330 @@
+From: DuoLinux <duolinux@local>
+Subject: [PATCH] vkd3d: allow non-coherent HOST_CACHED WRITE_BACK/READBACK memory on ARM UMA GPUs
+
+Upstream vkd3d-proton v3.2 commit 928971615f ("vkd3d: Require COHERENT for
+WRITE_BACK memory") and 7a1e6c3e34 require VK_MEMORY_PROPERTY_HOST_COHERENT_BIT
+for D3D12_HEAP_TYPE_READBACK and D3D12_CPU_PAGE_PROPERTY_WRITE_BACK heaps.
+
+On non-coherent ARM UMA GPUs such as Adreno 610 (Mesa Turnip / MSM), Vulkan
+exposes HOST_VISIBLE|HOST_COHERENT (uncached write-combined MSM_BO_WC) and
+HOST_VISIBLE|HOST_CACHED (cached non-coherent MSM_BO_CACHED), with no
+HOST_CACHED|HOST_COHERENT memory type. Stock v3.2 therefore falls back to
+uncached WC memory for READBACK/WRITE_BACK heaps (~77 MB/s CPU readbacks,
+~48x slower than cached DRAM).
+
+When no HOST_CACHED|HOST_COHERENT buffer memory type exists but a
+HOST_VISIBLE|HOST_CACHED non-coherent type is available, select the
+non-coherent HOST_CACHED memory type for READBACK and WRITE_BACK heaps and
+perform nonCoherentAtomSize-aligned vkInvalidateMappedMemoryRanges on
+Map()/ReadFromSubresource() and vkFlushMappedMemoryRanges on
+Unmap()/WriteToSubresource()/fill_allocation().
+
+Runtime toggle (for controlled same-binary A/B testing or escape hatch):
+  DUO_VKD3D_CACHED_WRITEBACK=1 (default on non-coherent UMA)
+  DUO_VKD3D_CACHED_WRITEBACK=0 (forces stock v3.2 928971615f uncached WC fallback)
+
+diff --git a/libs/vkd3d/memory.c b/libs/vkd3d/memory.c
+index 4184f92..02133e3 100644
+--- a/libs/vkd3d/memory.c
++++ b/libs/vkd3d/memory.c
+@@ -581,9 +581,23 @@ static void vkd3d_memory_transfer_queue_fill_allocation(struct vkd3d_memory_tran
+ 
+     if (allocation->cpu_address)
+     {
++        const struct d3d12_device *device = queue->device;
++        const struct vkd3d_vk_device_procs *vk_procs = &device->vk_procs;
++
+         /* Probably faster than doing this on the GPU
+          * and having to worry about synchronization */
+         memset(allocation->cpu_address, value, allocation->resource.size);
++
++        if (!(device->memory_properties.memoryTypes[allocation->device_allocation.vk_memory_type].propertyFlags & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT))
++        {
++            VkMappedMemoryRange mapped_range = { 0 };
++            mapped_range.sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;
++            mapped_range.memory = allocation->device_allocation.vk_memory;
++            mapped_range.offset = allocation->offset;
++            mapped_range.size = allocation->resource.size;
++            vkd3d_mapped_memory_range_align(device, &mapped_range, allocation->device_allocation.size);
++            VK_CALL(vkFlushMappedMemoryRanges(device->vk_device, 1, &mapped_range));
++        }
+     }
+     else if (allocation->resource.vk_buffer)
+     {
+@@ -807,8 +821,12 @@ static HRESULT vkd3d_select_memory_flags(struct d3d12_device *device, const D3D1
+             break;
+ 
+         case D3D12_HEAP_TYPE_READBACK:
+-            /* Mapped memory is always coherent in D3D12. The ID3D12Resource::Map docs are lying. */
+-            *type_flags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
++            /* DuoLinux: on non-coherent ARM UMA GPUs (e.g. Adreno 610), allow HOST_CACHED
++             * without HOST_COHERENT when DUO_VKD3D_CACHED_WRITEBACK=1 (default) and sync
++             * ranges explicitly on Map/Unmap/ReadFromSubresource/WriteToSubresource. */
++            *type_flags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
++            if (!device->memory_info.use_non_coherent_write_back)
++                *type_flags |= VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+             break;
+ 
+         case D3D12_HEAP_TYPE_CUSTOM:
+@@ -818,8 +836,9 @@ static HRESULT vkd3d_select_memory_flags(struct d3d12_device *device, const D3D1
+             switch (heap_properties->CPUPageProperty)
+             {
+                 case D3D12_CPU_PAGE_PROPERTY_WRITE_BACK:
+-                    /* Mapped memory is always coherent in D3D12. The ID3D12Resource::Map docs are lying. */
+-                    *type_flags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
++                    *type_flags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
++                    if (!device->memory_info.use_non_coherent_write_back)
++                        *type_flags |= VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+                     break;
+                 case D3D12_CPU_PAGE_PROPERTY_WRITE_COMBINE:
+                     *type_flags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+@@ -1609,9 +1628,19 @@ static HRESULT vkd3d_memory_allocation_init(struct vkd3d_memory_allocation *allo
+      * since that may negatively impact performance. */
+     if (host_ptr)
+     {
+-        /* D3D12 expects us to forward the host pointer as-is. */
++        /* D3D12 expects us to forward the host pointer as-is. Map the memory
++         * region anyway when non-coherent so calling Flush/Invalidate is legal
++         * per Vulkan spec, discarding the dummy pointer. */
+         allocation->flags |= VKD3D_ALLOCATION_FLAG_CPU_ACCESS;
+         allocation->cpu_address = host_ptr;
++
++        if (!(device->memory_properties.memoryTypes[allocation->device_allocation.vk_memory_type].propertyFlags & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT))
++        {
++            void *dummy_mapping;
++            if ((vr = VK_CALL(vkMapMemory(device->vk_device, allocation->device_allocation.vk_memory,
++                    0, VK_WHOLE_SIZE, 0, &dummy_mapping))))
++                ERR("Failed to map memory, vr %d.\n", vr);
++        }
+     }
+     else if (type_flags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT)
+     {
+diff --git a/libs/vkd3d/resource.c b/libs/vkd3d/resource.c
+index b95ca81..750b14b 100644
+--- a/libs/vkd3d/resource.c
++++ b/libs/vkd3d/resource.c
+@@ -2512,6 +2512,78 @@ static HRESULT STDMETHODCALLTYPE d3d12_resource_GetDevice(d3d12_resource_iface *
+     return d3d12_device_query_interface(resource->device, iid, device);
+ }
+ 
++static bool d3d12_resource_get_mapped_memory_range(struct d3d12_resource *resource,
++        UINT subresource, const D3D12_RANGE *range, VkMappedMemoryRange *vk_mapped_range)
++{
++    const struct d3d12_device *device = resource->device;
++
++    if (range && range->End <= range->Begin)
++        return false;
++
++    if (!resource->mem.device_allocation.vk_memory)
++        return false;
++
++    if (device->memory_properties.memoryTypes[resource->mem.device_allocation.vk_memory_type].propertyFlags & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)
++        return false;
++
++    vk_mapped_range->sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;
++    vk_mapped_range->pNext = NULL;
++    vk_mapped_range->memory = resource->mem.device_allocation.vk_memory;
++
++    if (resource->desc.Dimension == D3D12_RESOURCE_DIMENSION_BUFFER)
++    {
++        VkDeviceSize res_size = resource->desc.Width;
++        if (range)
++        {
++            VkDeviceSize end;
++            if (range->Begin >= res_size)
++                return false;
++            end = min((VkDeviceSize)range->End, res_size);
++            vk_mapped_range->offset = resource->mem.offset + range->Begin;
++            vk_mapped_range->size = end - range->Begin;
++        }
++        else
++        {
++            vk_mapped_range->offset = resource->mem.offset;
++            vk_mapped_range->size = res_size;
++        }
++    }
++    else
++    {
++        if (!resource->mem.resource.size)
++            return false;
++        vk_mapped_range->offset = resource->mem.offset;
++        vk_mapped_range->size = resource->mem.resource.size;
++    }
++
++    vkd3d_mapped_memory_range_align(device, vk_mapped_range, resource->mem.device_allocation.size);
++    return vk_mapped_range->size > 0;
++}
++
++static void d3d12_resource_invalidate_range(struct d3d12_resource *resource,
++        UINT subresource, const D3D12_RANGE *read_range)
++{
++    const struct vkd3d_vk_device_procs *vk_procs = &resource->device->vk_procs;
++    VkMappedMemoryRange mapped_range;
++
++    if (!d3d12_resource_get_mapped_memory_range(resource, subresource, read_range, &mapped_range))
++        return;
++
++    VK_CALL(vkInvalidateMappedMemoryRanges(resource->device->vk_device, 1, &mapped_range));
++}
++
++static void d3d12_resource_flush_range(struct d3d12_resource *resource,
++        UINT subresource, const D3D12_RANGE *written_range)
++{
++    const struct vkd3d_vk_device_procs *vk_procs = &resource->device->vk_procs;
++    VkMappedMemoryRange mapped_range;
++
++    if (!d3d12_resource_get_mapped_memory_range(resource, subresource, written_range, &mapped_range))
++        return;
++
++    VK_CALL(vkFlushMappedMemoryRanges(resource->device->vk_device, 1, &mapped_range));
++}
++
+ static void d3d12_resource_get_map_ptr(struct d3d12_resource *resource, void **data)
+ {
+     assert(resource->mem.cpu_address);
+@@ -2569,6 +2641,7 @@ static HRESULT STDMETHODCALLTYPE d3d12_resource_Map(d3d12_resource_iface *iface,
+         TRACE("Returning pointer %p.\n", *data);
+     }
+ 
++    d3d12_resource_invalidate_range(resource, sub_resource, read_range);
+     return S_OK;
+ }
+ 
+@@ -2587,6 +2660,8 @@ static void STDMETHODCALLTYPE d3d12_resource_Unmap(d3d12_resource_iface *iface,
+         WARN("Sub-resource index %u is out of range (%u sub-resources).\n", sub_resource, sub_resource_count);
+         return;
+     }
++
++    d3d12_resource_flush_range(resource, sub_resource, written_range);
+ }
+ 
+ static D3D12_RESOURCE_DESC * STDMETHODCALLTYPE d3d12_resource_GetDesc(d3d12_resource_iface *iface,
+@@ -2696,6 +2771,20 @@ static HRESULT STDMETHODCALLTYPE d3d12_resource_WriteToSubresource(d3d12_resourc
+     vkd3d_format_copy_data(format, src_data, src_row_pitch, src_slice_pitch, dst_data,
+             subresource_layout->row_pitch, subresource_layout->depth_pitch, extent.width, extent.height, extent.depth);
+ 
++    if (resource->mem.device_allocation.vk_memory &&
++            !(device->memory_properties.memoryTypes[resource->mem.device_allocation.vk_memory_type].propertyFlags & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT))
++    {
++        const struct vkd3d_vk_device_procs *vk_procs = &device->vk_procs;
++        VkMappedMemoryRange mapped_range = { 0 };
++        mapped_range.sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;
++        mapped_range.memory = resource->mem.device_allocation.vk_memory;
++        mapped_range.offset = resource->mem.offset + subresource_layout->offset;
++        mapped_range.size = (VkDeviceSize)(extent.depth - 1) * subresource_layout->depth_pitch +
++                (VkDeviceSize)extent.height * subresource_layout->row_pitch;
++        vkd3d_mapped_memory_range_align(device, &mapped_range, resource->mem.device_allocation.size);
++        VK_CALL(vkFlushMappedMemoryRanges(device->vk_device, 1, &mapped_range));
++    }
++
+     return vkd3d_memory_transfer_queue_write_subresource(&device->memory_transfers,
+             resource, dst_sub_resource, offset, extent);
+ }
+@@ -2764,6 +2853,21 @@ static HRESULT STDMETHODCALLTYPE d3d12_resource_ReadFromSubresource(d3d12_resour
+     src_data += subresource_layout->offset + vkd3d_format_get_data_offset(format,
+             subresource_layout->row_pitch, subresource_layout->depth_pitch, src_box->left, src_box->top, src_box->front);
+ 
++    if (resource->mem.device_allocation.vk_memory &&
++            !(resource->device->memory_properties.memoryTypes[resource->mem.device_allocation.vk_memory_type].propertyFlags & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT))
++    {
++        struct d3d12_device *device = resource->device;
++        const struct vkd3d_vk_device_procs *vk_procs = &device->vk_procs;
++        VkMappedMemoryRange mapped_range = { 0 };
++        mapped_range.sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;
++        mapped_range.memory = resource->mem.device_allocation.vk_memory;
++        mapped_range.offset = resource->mem.offset + subresource_layout->offset;
++        mapped_range.size = (VkDeviceSize)(src_box->back - src_box->front - 1) * subresource_layout->depth_pitch +
++                (VkDeviceSize)(src_box->bottom - src_box->top) * subresource_layout->row_pitch;
++        vkd3d_mapped_memory_range_align(device, &mapped_range, resource->mem.device_allocation.size);
++        VK_CALL(vkInvalidateMappedMemoryRanges(device->vk_device, 1, &mapped_range));
++    }
++
+     vkd3d_format_copy_data(format, src_data, subresource_layout->row_pitch,
+             subresource_layout->depth_pitch, dst_data, dst_row_pitch, dst_slice_pitch,
+             src_box->right - src_box->left, src_box->bottom - src_box->top, src_box->back - src_box->front);
+@@ -11122,6 +11226,20 @@ static bool d3d12_device_supports_cached_coherent_buffer(struct d3d12_device *de
+     return false;
+ }
+ 
++static bool d3d12_device_supports_cached_non_coherent_buffer(struct d3d12_device *device, uint32_t buffer_type_mask)
++{
++    while (buffer_type_mask)
++    {
++        const VkMemoryPropertyFlags host_cached =
++                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
++        unsigned int type_index = vkd3d_bitmask_iter32(&buffer_type_mask);
++        if ((device->memory_properties.memoryTypes[type_index].propertyFlags & host_cached) == host_cached)
++            return true;
++    }
++
++    return false;
++}
++
+ HRESULT vkd3d_memory_info_init(struct vkd3d_memory_info *info,
+         struct d3d12_device *device)
+ {
+@@ -11177,11 +11295,29 @@ HRESULT vkd3d_memory_info_init(struct vkd3d_memory_info *info,
+     VK_CALL(vkGetDeviceBufferMemoryRequirements(device->vk_device, &buffer_requirement_info, &memory_requirements));
+     buffer_type_mask = memory_requirements.memoryRequirements.memoryTypeBits;
+ 
++    info->use_non_coherent_write_back = false;
+     if (!d3d12_device_supports_cached_coherent_buffer(device, buffer_type_mask))
+     {
+-        /* We should probably fail this device creation, but let things limp along for now. */
+-        ERR("Device does not support cached coherent memory types. This will likely lead to extremely bad performance for readbacks.\n"
+-            "D3D12 requires coherent memory for all mapped memory.\n");
++        bool allow_non_coherent = true;
++        char env[32];
++
++        if (vkd3d_get_env_var("DUO_VKD3D_CACHED_WRITEBACK", env, sizeof(env)))
++        {
++            if (!strcmp(env, "0") || !strcasecmp(env, "off") || !strcasecmp(env, "false") || !strcasecmp(env, "no"))
++                allow_non_coherent = false;
++        }
++
++        if (allow_non_coherent && d3d12_device_supports_cached_non_coherent_buffer(device, buffer_type_mask))
++        {
++            info->use_non_coherent_write_back = true;
++            INFO("DuoLinux: using non-coherent HOST_CACHED memory for D3D12 READBACK/WRITE_BACK heaps with explicit Map/Unmap cache sync (DUO_VKD3D_CACHED_WRITEBACK=1).\n");
++        }
++        else
++        {
++            /* We should probably fail this device creation, but let things limp along for now. */
++            ERR("Device does not support cached coherent memory types. This will likely lead to extremely bad performance for readbacks.\n"
++                "D3D12 requires coherent memory for all mapped memory.\n");
++        }
+     }
+ 
+     memset(&image_info, 0, sizeof(image_info));
+diff --git a/libs/vkd3d/vkd3d_private.h b/libs/vkd3d/vkd3d_private.h
+index 058cad1..a877d78 100644
+--- a/libs/vkd3d/vkd3d_private.h
++++ b/libs/vkd3d/vkd3d_private.h
+@@ -4722,6 +4722,7 @@ struct vkd3d_memory_info
+     VkDeviceSize rebar_current;
+ 
+     bool has_gpu_upload_heap;
++    bool use_non_coherent_write_back;
+ 
+     /* Only used for debug logging. */
+     VkDeviceSize type_current[VK_MAX_MEMORY_TYPES];
+diff --git a/libs/vkd3d/vulkan_procs.h b/libs/vkd3d/vulkan_procs.h
+index af2a893..beb5d49 100644
+--- a/libs/vkd3d/vulkan_procs.h
++++ b/libs/vkd3d/vulkan_procs.h
+@@ -158,6 +158,7 @@ VK_DEVICE_PFN(vkDestroySemaphore)
+ VK_DEVICE_PFN(vkDestroyShaderModule)
+ VK_DEVICE_PFN(vkDeviceWaitIdle)
+ VK_DEVICE_PFN(vkEndCommandBuffer)
++VK_DEVICE_PFN(vkFlushMappedMemoryRanges)
+ VK_DEVICE_PFN(vkFreeCommandBuffers)
+ VK_DEVICE_PFN(vkFreeDescriptorSets)
+ VK_DEVICE_PFN(vkFreeMemory)
+@@ -180,6 +181,7 @@ VK_DEVICE_PFN(vkGetImageSubresourceLayout)
+ VK_DEVICE_PFN(vkGetPipelineCacheData)
+ VK_DEVICE_PFN(vkGetQueryPoolResults)
+ VK_DEVICE_PFN(vkGetSemaphoreCounterValue)
++VK_DEVICE_PFN(vkInvalidateMappedMemoryRanges)
+ VK_DEVICE_PFN(vkMapMemory)
+ VK_DEVICE_PFN(vkMergePipelineCaches)
+ VK_DEVICE_PFN(vkQueueBindSparse)

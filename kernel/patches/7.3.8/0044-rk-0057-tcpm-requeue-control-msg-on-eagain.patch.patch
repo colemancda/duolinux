@@ -1,0 +1,36 @@
+From 3043a81c7e13339bedc979f279628fc603f3be57 Mon Sep 17 00:00:00 2001
+From: DuoLinux Builder <builder@duolinux.local>
+Date: Sat, 12 Dec 2026 08:30:39 -0700
+Subject: [PATCH 044/122] rk: 0057-tcpm-requeue-control-msg-on-eagain.patch
+
+---
+ drivers/usb/typec/tcpm/tcpm.c | 9 ++++++---
+ 1 file changed, 6 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/usb/typec/tcpm/tcpm.c b/drivers/usb/typec/tcpm/tcpm.c
+index 06692feb6..f8cd35b0b 100644
+--- a/drivers/usb/typec/tcpm/tcpm.c
++++ b/drivers/usb/typec/tcpm/tcpm.c
+@@ -4291,13 +4291,16 @@ static bool tcpm_send_queued_message(struct tcpm_port *port)
+ 
+ 		switch (queued_message) {
+ 		case PD_MSG_CTRL_WAIT:
+-			tcpm_pd_send_control(port, PD_CTRL_WAIT, TCPC_TX_SOP);
++			if (tcpm_pd_send_control(port, PD_CTRL_WAIT, TCPC_TX_SOP) == -EAGAIN)
++				port->queued_message = queued_message;
+ 			break;
+ 		case PD_MSG_CTRL_REJECT:
+-			tcpm_pd_send_control(port, PD_CTRL_REJECT, TCPC_TX_SOP);
++			if (tcpm_pd_send_control(port, PD_CTRL_REJECT, TCPC_TX_SOP) == -EAGAIN)
++				port->queued_message = queued_message;
+ 			break;
+ 		case PD_MSG_CTRL_NOT_SUPP:
+-			tcpm_pd_send_control(port, PD_CTRL_NOT_SUPP, TCPC_TX_SOP);
++			if (tcpm_pd_send_control(port, PD_CTRL_NOT_SUPP, TCPC_TX_SOP) == -EAGAIN)
++				port->queued_message = queued_message;
+ 			break;
+ 		case PD_MSG_DATA_SINK_CAP:
+ 			ret = tcpm_pd_send_sink_caps(port);
+-- 
+2.53.0
+

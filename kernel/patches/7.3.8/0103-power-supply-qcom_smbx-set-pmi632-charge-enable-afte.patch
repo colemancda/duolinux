@@ -1,0 +1,43 @@
+From 61cb6313cfe75551a93d26192479130f24ce6ab6 Mon Sep 17 00:00:00 2001
+From: DuoLinux Builder <builder@duolinux.local>
+Date: Sat, 12 Dec 2026 08:33:12 -0700
+Subject: [PATCH 103/122] power: supply: qcom_smbx: set pmi632 charge enable
+ after software control (1fba787142)
+
+---
+ drivers/power/supply/qcom_smbx.c | 11 +++++++----
+ 1 file changed, 7 insertions(+), 4 deletions(-)
+
+diff --git a/drivers/power/supply/qcom_smbx.c b/drivers/power/supply/qcom_smbx.c
+index 5e6d50523..9df2149e5 100644
+--- a/drivers/power/supply/qcom_smbx.c
++++ b/drivers/power/supply/qcom_smbx.c
+@@ -2464,11 +2464,7 @@ static const struct smb_init_register smb2_init_seq[] = {
+  */
+ #define SMB5_CURRENT_SCALE_FACTOR			50000
+ static const struct smb_init_register pmi632_init_seq[] = {
+-	/* Enable charging */
+ 	{ .addr = USBIN_OPTIONS_1_CFG, .mask = HVDCP_EN_BIT, .val = 0 },
+-	{ .addr = CHARGING_ENABLE_CMD,
+-	  .mask = CHARGING_ENABLE_CMD_BIT,
+-	  .val = CHARGING_ENABLE_CMD_BIT },
+ 	/*
+ 	 * Charger enable controlled by software, inhibit based on battery
+ 	 * voltage, and recharge on the battery voltage too.
+@@ -2490,6 +2486,13 @@ static const struct smb_init_register pmi632_init_seq[] = {
+ 		  SMB5_RECHG_MASK | CHARGER_INHIBIT_BIT,
+ 	  .val = SMB5_VBAT_BASED_RECHG_BIT | CHARGER_INHIBIT_BIT |
+ 		 I_TERM_BIT },
++	/*
++	 * Set the enable command only once CHGR_CFG2 has selected software
++	 * control, or a charger its watchdog has disabled stays disabled.
++	 */
++	{ .addr = CHARGING_ENABLE_CMD,
++	  .mask = CHARGING_ENABLE_CMD_BIT,
++	  .val = CHARGING_ENABLE_CMD_BIT },
+ 	/*
+ 	 * Take three samples before acting on the voltage comparator, which is
+ 	 * what the vendor driver asks for whenever it selects VBAT recharge.
+-- 
+2.53.0
+

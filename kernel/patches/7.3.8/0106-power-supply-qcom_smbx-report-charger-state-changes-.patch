@@ -1,0 +1,57 @@
+From 07e5d3c9b6bd48f0f2c2549f6b2d8a352b841755 Mon Sep 17 00:00:00 2001
+From: DuoLinux Builder <builder@duolinux.local>
+Date: Sat, 12 Dec 2026 08:33:14 -0700
+Subject: [PATCH 106/122] power: supply: qcom_smbx: report charger state
+ changes (275c40e43b)
+
+---
+ drivers/power/supply/qcom_smbx.c | 26 ++++++++++++++++++++++++++
+ 1 file changed, 26 insertions(+)
+
+diff --git a/drivers/power/supply/qcom_smbx.c b/drivers/power/supply/qcom_smbx.c
+index 724600985..7c45ab57e 100644
+--- a/drivers/power/supply/qcom_smbx.c
++++ b/drivers/power/supply/qcom_smbx.c
+@@ -1381,6 +1381,17 @@ static irqreturn_t smb_handle_usb_icl_change(int irq, void *data)
+ 	return IRQ_HANDLED;
+ }
+ 
++static irqreturn_t smb_handle_chg_state_change(int irq, void *data)
++{
++	struct smb_chip *chip = data;
++
++	power_supply_changed(chip->chg_psy);
++	if (chip->batt_psy)
++		power_supply_changed(chip->batt_psy);
++
++	return IRQ_HANDLED;
++}
++
+ static irqreturn_t smb_handle_wdog_bark(int irq, void *data)
+ {
+ 	struct smb_chip *chip = data;
+@@ -3442,6 +3453,21 @@ static int smb_probe(struct platform_device *pdev)
+ 		}
+ 	}
+ 
++	/* Optional: not every device tree lists it */
++	irq = platform_get_irq_byname_optional(pdev, "chg-state-change");
++	if (irq > 0) {
++		rc = devm_request_threaded_irq(chip->dev, irq, NULL,
++					       smb_handle_chg_state_change,
++					       IRQF_ONESHOT, "chg-state-change",
++					       chip);
++		if (rc < 0)
++			return dev_err_probe(chip->dev, rc,
++					     "Couldn't request irq chg-state-change\n");
++	} else if (irq != -ENXIO) {
++		return dev_err_probe(chip->dev, irq,
++				     "Couldn't get irq chg-state-change\n");
++	}
++
+ 	devm_device_init_wakeup(chip->dev);
+ 
+ 	rc = devm_pm_set_wake_irq(chip->dev, chip->cable_irq);
+-- 
+2.53.0
+

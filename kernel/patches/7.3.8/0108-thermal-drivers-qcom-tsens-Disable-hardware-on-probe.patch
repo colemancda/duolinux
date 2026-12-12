@@ -1,0 +1,70 @@
+From a0df99005aef4f2c7713ecadddf747823e00ed5d Mon Sep 17 00:00:00 2001
+From: DuoLinux Builder <builder@duolinux.local>
+Date: Sat, 12 Dec 2026 08:33:16 -0700
+Subject: [PATCH 108/122] thermal/drivers/qcom/tsens: Disable hardware on probe
+ failure (ebd431a43a)
+
+---
+ drivers/thermal/qcom/tsens.c | 28 ++++++++++++++++++++--------
+ 1 file changed, 20 insertions(+), 8 deletions(-)
+
+diff --git a/drivers/thermal/qcom/tsens.c b/drivers/thermal/qcom/tsens.c
+index 318d6a066..f9f16f2ff 100644
+--- a/drivers/thermal/qcom/tsens.c
++++ b/drivers/thermal/qcom/tsens.c
+@@ -1374,6 +1374,13 @@ static int tsens_register(struct tsens_priv *priv)
+ 	return ret;
+ }
+ 
++static void tsens_disable(struct tsens_priv *priv)
++{
++	tsens_disable_irq(priv);
++	if (priv->ops->disable)
++		priv->ops->disable(priv);
++}
++
+ static int tsens_probe(struct platform_device *pdev)
+ {
+ 	int ret, i;
+@@ -1450,15 +1457,22 @@ static int tsens_probe(struct platform_device *pdev)
+ 
+ 	if (priv->ops->calibrate) {
+ 		ret = priv->ops->calibrate(priv);
+-		if (ret < 0)
+-			return dev_err_probe(dev, ret, "%s: calibration failed\n",
+-					     __func__);
++		if (ret < 0) {
++			dev_err_probe(dev, ret, "%s: calibration failed\n", __func__);
++			goto err_disable;
++		}
+ 	}
+ 
+ 	ret = tsens_register(priv);
+-	if (!ret)
+-		tsens_debug_init(pdev);
++	if (ret)
++		goto err_disable;
++
++	tsens_debug_init(pdev);
++	return 0;
+ 
++err_disable:
++	/* Stop hardware events before devres releases IRQs and register maps. */
++	tsens_disable(priv);
+ 	return ret;
+ }
+ 
+@@ -1467,9 +1481,7 @@ static void tsens_remove(struct platform_device *pdev)
+ 	struct tsens_priv *priv = platform_get_drvdata(pdev);
+ 
+ 	debugfs_remove_recursive(priv->debug_root);
+-	tsens_disable_irq(priv);
+-	if (priv->ops->disable)
+-		priv->ops->disable(priv);
++	tsens_disable(priv);
+ }
+ 
+ static struct platform_driver tsens_driver = {
+-- 
+2.53.0
+

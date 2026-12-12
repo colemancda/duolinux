@@ -1,0 +1,35 @@
+From bc9930548e7fdb6a007ced2c49adc4d170b7536b Mon Sep 17 00:00:00 2001
+From: DuoLinux Builder <builder@duolinux.local>
+Date: Sat, 12 Dec 2026 08:33:09 -0700
+Subject: [PATCH 098/122] soc: qcom: icc-bwmon: Reduce zone1 threshold count to
+ 3 (f72fe18f5e)
+
+---
+ drivers/soc/qcom/icc-bwmon.c | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/soc/qcom/icc-bwmon.c b/drivers/soc/qcom/icc-bwmon.c
+index 597f9025e..e46975da7 100644
+--- a/drivers/soc/qcom/icc-bwmon.c
++++ b/drivers/soc/qcom/icc-bwmon.c
+@@ -830,7 +830,7 @@ static const struct icc_bwmon_data msm8998_bwmon_data = {
+ static const struct icc_bwmon_data sdm845_cpu_bwmon_data = {
+ 	.sample_ms = 4,
+ 	.count_unit_kb = 64,
+-	.zone1_thres_count = 16,
++	.zone1_thres_count = 3,
+ 	.zone3_thres_count = 1,
+ 	.quirks = BWMON_HAS_GLOBAL_IRQ,
+ 	.regmap_fields = sdm845_cpu_bwmon_reg_fields,
+@@ -849,7 +849,7 @@ static const struct icc_bwmon_data sdm845_llcc_bwmon_data = {
+ static const struct icc_bwmon_data sc7280_llcc_bwmon_data = {
+ 	.sample_ms = 4,
+ 	.count_unit_kb = 64,
+-	.zone1_thres_count = 16,
++	.zone1_thres_count = 3,
+ 	.zone3_thres_count = 1,
+ 	.quirks = BWMON_NEEDS_FORCE_CLEAR,
+ 	.regmap_fields = sdm845_llcc_bwmon_reg_fields,
+-- 
+2.53.0
+

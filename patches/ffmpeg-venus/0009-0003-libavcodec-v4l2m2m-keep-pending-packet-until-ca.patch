@@ -1,0 +1,48 @@
+From 8e870cd6b069bf5747d82a851ed2e75b4b083600 Mon Sep 17 00:00:00 2001
+From: DuoLinux Builder <builder@duolinux.local>
+Date: Sat, 12 Dec 2026 08:38:30 -0700
+Subject: [PATCH 09/10] 0003: libavcodec: v4l2m2m: keep pending packet until
+ capture format is known
+
+---
+ libavcodec/v4l2_m2m_dec.c | 17 +++++++++++++++--
+ 1 file changed, 15 insertions(+), 2 deletions(-)
+
+diff --git a/libavcodec/v4l2_m2m_dec.c b/libavcodec/v4l2_m2m_dec.c
+index 5f992f0..30db143 100644
+--- a/libavcodec/v4l2_m2m_dec.c
++++ b/libavcodec/v4l2_m2m_dec.c
+@@ -21,6 +21,7 @@
+  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA
+  */
+ 
++#include <poll.h>
+ #include <linux/videodev2.h>
+ #include <sys/ioctl.h>
+ 
+@@ -172,8 +173,20 @@ static int v4l2_receive_frame(AVCodecContext *avctx, AVFrame *frame)
+         ret = v4l2_try_start(avctx);
+         if (ret) {
+             /* cant recover */
+-            if (ret != AVERROR(ENOMEM))
+-                ret = 0;
++            if (ret == AVERROR(ENOMEM))
++                goto fail;
++
++            /* the capture format is not known yet: keep the pending packet
++             * and wait for the source change event instead of dropping it
++             */
++            if (s->buf_pkt.size) {
++                struct pollfd pfd = { .fd = s->fd, .events = POLLPRI };
++
++                poll(&pfd, 1, 10);
++                return AVERROR(EAGAIN);
++            }
++
++            ret = 0;
+             goto fail;
+         }
+     }
+-- 
+2.53.0
+

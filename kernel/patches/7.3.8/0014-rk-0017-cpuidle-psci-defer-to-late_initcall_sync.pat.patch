@@ -1,0 +1,23 @@
+From c6c00ab497278e2de25c927a1bc9b884e99e1b7d Mon Sep 17 00:00:00 2001
+From: DuoLinux Builder <builder@duolinux.local>
+Date: Sat, 12 Dec 2026 08:30:24 -0700
+Subject: [PATCH 014/122] rk:
+ 0017-cpuidle-psci-defer-to-late_initcall_sync.patch
+
+---
+ drivers/cpuidle/cpuidle-psci.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/cpuidle/cpuidle-psci.c b/drivers/cpuidle/cpuidle-psci.c
+index b250d0dde..3cbca393a 100644
+--- a/drivers/cpuidle/cpuidle-psci.c
++++ b/drivers/cpuidle/cpuidle-psci.c
+@@ -479,4 +479,4 @@ static int __init psci_idle_init(void)
+ 
+ 	return 0;
+ }
+-device_initcall(psci_idle_init);
++late_initcall_sync(psci_idle_init);
+-- 
+2.53.0
+

@@ -1,0 +1,44 @@
+From 6e456764259f7f38458027012e16618ff920c409 Mon Sep 17 00:00:00 2001
+From: DuoLinux Builder <builder@duolinux.local>
+Date: Sat, 12 Dec 2026 08:35:02 -0700
+Subject: [PATCH 121/122] arm64: dts: qcom: sm6125: fix MDSS interconnect
+ placement and SM6125_ICC_MASTER_MDP_PORT0
+
+---
+ arch/arm64/boot/dts/qcom/sm6125.dtsi | 13 ++++++-------
+ 1 file changed, 6 insertions(+), 7 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm6125.dtsi b/arch/arm64/boot/dts/qcom/sm6125.dtsi
+index 9f96d6d46..20baa493d 100644
+--- a/arch/arm64/boot/dts/qcom/sm6125.dtsi
++++ b/arch/arm64/boot/dts/qcom/sm6125.dtsi
+@@ -1446,6 +1446,12 @@ mdss: display-subsystem@5e00000 {
+ 
+ 			iommus = <&apps_smmu 0x400 0x0>;
+ 
++			interconnects = <&mmrt_virt SM6125_ICC_MASTER_MDP_PORT0
++					 &bimc SM6125_ICC_SLAVE_EBI_CH0>,
++					<&bimc SM6125_ICC_MASTER_AMPSS_M0
++					 &config_noc SM6125_ICC_SLAVE_DISPLAY_CFG>;
++			interconnect-names = "mdp0-mem", "cpu-cfg";
++
+ 			#address-cells = <2>;
+ 			#size-cells = <2>;
+ 			ranges;
+@@ -1479,13 +1485,6 @@ mdss_mdp: display-controller@5e01000 {
+ 				assigned-clock-rates = <19200000>;
+ 
+ 				operating-points-v2 = <&mdp_opp_table>;
+-				interconnects = <&mmrt_virt SM6125_ICC_MASTER_MDP0
+-						 &bimc SM6125_ICC_SLAVE_EBI_CH0>,
+-						<&bimc SM6125_ICC_MASTER_AMPSS_M0
+-						 &config_noc SM6125_ICC_SLAVE_DISPLAY_CFG>;
+-				interconnect-names = "mdp0-mem",
+-						     "cpu-cfg";
+-
+ 				power-domains = <&rpmpd RPMPD_VDDCX>;
+ 
+ 				ports {
+-- 
+2.53.0
+

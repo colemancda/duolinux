@@ -1,0 +1,29 @@
+From 1130e746de8d849deeb7363a1e93dabe43bb17fc Mon Sep 17 00:00:00 2001
+From: DuoLinux Builder <builder@duolinux.local>
+Date: Sat, 12 Dec 2026 08:30:47 -0700
+Subject: [PATCH 060/122] rk:
+
+---
+ drivers/clk/qcom/dispcc-sm6125.c | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/clk/qcom/dispcc-sm6125.c b/drivers/clk/qcom/dispcc-sm6125.c
+index 27a736657..05b37efc2 100644
+--- a/drivers/clk/qcom/dispcc-sm6125.c
++++ b/drivers/clk/qcom/dispcc-sm6125.c
+@@ -200,9 +200,9 @@ static struct clk_rcg2 disp_cc_mdss_dp_crypto_clk_src = {
+ };
+ 
+ static const struct freq_tbl ftbl_disp_cc_mdss_dp_link_clk_src[] = {
+-	F( 162000, P_DP_PHY_PLL_LINK_CLK,   1,   0,   0),
+-	F( 270000, P_DP_PHY_PLL_LINK_CLK,   1,   0,   0),
+-	F( 540000, P_DP_PHY_PLL_LINK_CLK,   1,   0,   0),
++	F(162000000, P_DP_PHY_PLL_LINK_CLK, 1, 0, 0),
++	F(270000000, P_DP_PHY_PLL_LINK_CLK, 1, 0, 0),
++	F(540000000, P_DP_PHY_PLL_LINK_CLK, 1, 0, 0),
+ 	{ }
+ };
+ 
+-- 
+2.53.0
+

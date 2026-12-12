@@ -1,24 +1,27 @@
 diff --git a/Source/Core/Core/CoreTiming.cpp b/Source/Core/Core/CoreTiming.cpp
-index 549c455..4ac9aea 100644
+index 1fa39d74..e7e68ae0 100644
 --- a/Source/Core/Core/CoreTiming.cpp
 +++ b/Source/Core/Core/CoreTiming.cpp
-@@ -23,6 +23,9 @@
+@@ -22,9 +22,13 @@
+ #include "Core/Config/MainSettings.h"
  #include "Core/Core.h"
+ #include "Core/HW/SystemTimers.h"
++#include "Core/HW/VideoInterface.h"
  #include "Core/PowerPC/PowerPC.h"
  #include "Core/System.h"
-+#include "Core/HW/VideoInterface.h"
+ 
 +#include <cmath>
 +#include <cstdlib>
- 
++
  #include "VideoCommon/Fifo.h"
  #include "VideoCommon/OnScreenDisplay.h"
-@@ -367,7 +370,21 @@ void CoreTimingManager::Throttle(const s64 target_cycle)
+ #include "VideoCommon/PerformanceMetrics.h"
+@@ -463,6 +467,32 @@ void CoreTimingManager::Throttle(const s64 target_cycle)
+     return;
+   }
  
-   m_throttle_last_cycle = target_cycle;
- 
--  const double speed = Core::GetIsThrottlerTempDisabled() ? 0.0 : m_emulation_speed;
-+  double speed = Core::GetIsThrottlerTempDisabled() ? 0.0 : m_emulation_speed;
-+  if (std::abs(speed - 1.0) < 1e-4)
++  // DuoLinux panel-rate sync (DUO_DOLPHIN_PANEL_HZ): gently match 59.94 Hz NTSC to panel Hz
++  if (std::abs(m_emulation_speed - 1.0) < 1e-4)
 +  {
 +    static const double duo_panel_scale = []() -> double {
 +      const char* env = std::getenv("DUO_DOLPHIN_PANEL_HZ");
@@ -30,16 +33,27 @@ index 549c455..4ac9aea 100644
 +      return 1.0;
 +    }();
 +    if (duo_panel_scale != 1.0 && m_system.GetVideoInterface().GetTargetRefreshRate() > 55.0)
-+      speed = duo_panel_scale;
++    {
++      const u32 desired_cps =
++          static_cast<u32>(std::lround(m_system.GetSystemTimers().GetTicksPerSecond() * duo_panel_scale));
++      if (desired_cps != 0 && m_throttle_adj_clock_per_sec != desired_cps)
++      {
++        const s64 ticks = target_cycle - m_throttle_reference_cycle;
++        const s64 new_ticks = ticks * desired_cps / m_throttle_adj_clock_per_sec;
++        m_throttle_reference_cycle = target_cycle - new_ticks;
++        m_throttle_adj_clock_per_sec = desired_cps;
++      }
++    }
 +  }
- 
-   if (0.0 < speed)
-     m_throttle_deadline +=
++
+   // Push throttle reference values forward by exact seconds.
+   // This avoids drifting from cumulative rounding errors.
+   {
 diff --git a/Source/Core/VideoCommon/DriverDetails.cpp b/Source/Core/VideoCommon/DriverDetails.cpp
-index 037c5c0..462c126 100644
+index 3027aab1..20a531c8 100644
 --- a/Source/Core/VideoCommon/DriverDetails.cpp
 +++ b/Source/Core/VideoCommon/DriverDetails.cpp
-@@ -128,6 +128,8 @@ constexpr BugInfo m_known_bugs[] = {
+@@ -131,6 +131,8 @@ constexpr BugInfo m_known_bugs[] = {
       -1.0, -1.0, true},
      {API_VULKAN, OS_ALL, VENDOR_QUALCOMM, DRIVER_QUALCOMM, Family::UNKNOWN,
       BUG_SLOW_CACHED_READBACK_MEMORY, -1.0, -1.0, true},

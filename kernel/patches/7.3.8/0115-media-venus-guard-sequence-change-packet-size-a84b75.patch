@@ -1,0 +1,27 @@
+From 558548a538ce3bf3c018f49997bd2fb67eea31d0 Mon Sep 17 00:00:00 2001
+From: DuoLinux Builder <builder@duolinux.local>
+Date: Sat, 12 Dec 2026 08:33:20 -0700
+Subject: [PATCH 115/122] media: venus: guard sequence change packet size
+ (a84b75ab2b)
+
+---
+ drivers/media/platform/qcom/venus/hfi_msgs.c | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/drivers/media/platform/qcom/venus/hfi_msgs.c b/drivers/media/platform/qcom/venus/hfi_msgs.c
+index ed6b4e5e5..55bfd0821 100644
+--- a/drivers/media/platform/qcom/venus/hfi_msgs.c
++++ b/drivers/media/platform/qcom/venus/hfi_msgs.c
+@@ -55,6 +55,9 @@ static void event_seq_changed(struct venus_core *core, struct venus_inst *inst,
+ 	if (!num_properties_changed)
+ 		goto error;
+ 
++	if (pkt->shdr.hdr.size < sizeof(*pkt))
++		goto error;
++
+ 	data_ptr = (u8 *)&pkt->ext_event_data[0];
+ 	rem_bytes = pkt->shdr.hdr.size - sizeof(*pkt);
+ 
+-- 
+2.53.0
+

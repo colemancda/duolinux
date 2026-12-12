@@ -4,7 +4,7 @@
 # tuned for Retroid Pocket Duo Lite (SM6125, Cortex-A73 ARMv8.0-A).
 #
 # Usage:
-#   bash toolkit/cross/build-dxvk-arm64ec.sh [--dxvk-ref v2.7.1] [--vkd3d-ref v2.14.1] [--cpu cortex-a73]
+#   bash toolkit/cross/build-dxvk-arm64ec.sh [--dxvk-ref v2.7.1] [--vkd3d-ref v3.2] [--cpu cortex-a73]
 #   bash toolkit/cross/build-dxvk-arm64ec.sh --validate-only
 #   bash toolkit/cross/build-dxvk-arm64ec.sh --deploy [--host root@10.55.0.1] [--key /root/.ssh/duo_key]
 #   bash toolkit/cross/build-dxvk-arm64ec.sh --rollback [--host root@10.55.0.1] [--key /root/.ssh/duo_key]
@@ -21,7 +21,7 @@ set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 DXVK_REF="${DXVK_REF:-v2.7.1}"
-VKD3D_REF="${VKD3D_REF:-v2.14.1}"
+VKD3D_REF="${VKD3D_REF:-v3.2}"
 TUNE_CPU="${DXVK_TUNE_CPU:-cortex-a73}"
 WORK_DIR="${DXVK_WORK_DIR:-/root/duo-build/dxvk-arm64ec-build}"
 OUT_DIR="${DXVK_OUT_DIR:-$WORK_DIR/out}"
@@ -43,6 +43,7 @@ BACKUP_DXVK_DIR="/opt/duosteam/dxvk-2.7.1/arm64ec.bak-orig"
 TARGET_DXVK_X32_DIR="/opt/duosteam/dxvk-2.7.1/x32"
 BACKUP_DXVK_X32_DIR="/opt/duosteam/dxvk-2.7.1/x32.bak-orig"
 TARGET_VKD3D_DIR="/opt/duosteam/vkd3d-proton/arm64ec"
+TARGET_VKD3D_X32_DIR="/opt/duosteam/vkd3d-proton/x32"
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -252,9 +253,14 @@ validate_outputs() {
         for f in d3d12.dll d3d12core.dll; do
             validate_pe_arm64ec "$OUT_DIR/vkd3d-proton-arm64ec/$f" 50000
         done
+        if [ -d "$OUT_DIR/vkd3d-proton-x32" ]; then
+            for f in d3d12.dll d3d12core.dll; do
+                validate_pe_x32 "$OUT_DIR/vkd3d-proton-x32/$f" 50000
+            done
+        fi
     fi
     echo "=== SHA-256 checksums ==="
-    sha256sum "$OUT_DIR"/dxvk-arm64ec/*.dll "$OUT_DIR"/dxvk-x32/*.dll "$OUT_DIR"/vkd3d-proton-arm64ec/*.dll 2>/dev/null || true
+    sha256sum "$OUT_DIR"/dxvk-arm64ec/*.dll "$OUT_DIR"/dxvk-x32/*.dll "$OUT_DIR"/vkd3d-proton-arm64ec/*.dll "$OUT_DIR"/vkd3d-proton-x32/*.dll 2>/dev/null || true
     echo "PASS: all DXVK/vkd3d PE DLLs validated"
 }
 
@@ -269,7 +275,7 @@ build_all() {
     export PATH="$LLVM_MINGW_DIR/bin:$PATH"
     echo "=== Toolchain: $(arm64ec-w64-mingw32-clang++ --version | head -n 1) ==="
 
-    mkdir -p "$WORK_DIR" "$OUT_DIR/dxvk-arm64ec" "$OUT_DIR/dxvk-x32" "$OUT_DIR/vkd3d-proton-arm64ec"
+    mkdir -p "$WORK_DIR" "$OUT_DIR/dxvk-arm64ec" "$OUT_DIR/dxvk-x32" "$OUT_DIR/vkd3d-proton-arm64ec" "$OUT_DIR/vkd3d-proton-x32"
     local cross_file="$WORK_DIR/meson-arm64ec-${TUNE_CPU}.txt"
     local cross_file_x32="$WORK_DIR/meson-x32-i686.txt"
     write_cross_file "$cross_file"
@@ -374,6 +380,16 @@ build_all() {
             git clone --depth 1 --branch "$VKD3D_REF" --recurse-submodules --shallow-submodules \
                 https://github.com/HansKristian-Work/vkd3d-proton.git "$vkd3d_src"
         fi
+        # Apply DuoLinux vkd3d-proton patches idempotently (e.g. non-coherent HOST_CACHED WRITE_BACK):
+        if [ -d "$REPO/patches/vkd3d-proton" ]; then
+            for vp in "$REPO"/patches/vkd3d-proton/*.patch; do
+                [ -f "$vp" ] || continue
+                if (cd "$vkd3d_src" && git apply --check "$vp" >/dev/null 2>&1); then
+                    echo "Applying $(basename "$vp")..."
+                    (cd "$vkd3d_src" && git apply "$vp")
+                fi
+            done
+        fi
         # LLVM 23 libc++ tightened transitive <exception> includes (std::terminate)
         if [ -f "$vkd3d_src/subprojects/dxil-spirv/scratch_pool.hpp" ] && \
            ! grep -q '#include <exception>' "$vkd3d_src/subprojects/dxil-spirv/scratch_pool.hpp"; then
@@ -401,6 +417,31 @@ build_all() {
                 cp -f "$vkd3d_stage/bin/$f" "$OUT_DIR/vkd3d-proton-arm64ec/$f"
             else
                 find "$vkd3d_build" -name "$f" -exec cp -f {} "$OUT_DIR/vkd3d-proton-arm64ec/$f" \;
+            fi
+        done
+
+        local vkd3d_x32_build="$WORK_DIR/build-vkd3d-x32-i686"
+        local vkd3d_x32_stage="$WORK_DIR/stage-vkd3d-x32"
+        rm -rf "$vkd3d_x32_build" "$vkd3d_x32_stage"
+        echo "=== Building vkd3d-proton ${VKD3D_REF} x32 (-O2 -msse2 -mfpmath=sse) ==="
+        meson setup "$vkd3d_x32_build" "$vkd3d_src" \
+            --cross-file "$cross_file_x32" \
+            --buildtype=release \
+            --prefix="$vkd3d_x32_stage" \
+            --bindir=bin \
+            --libdir=lib \
+            --strip \
+            -Denable_tests=false \
+            -Denable_extras=false \
+            -Denable_renderdoc=false \
+            -Denable_profiling=false \
+            -Db_ndebug=if-release
+        ninja -C "$vkd3d_x32_build" -j"${JOBS:-$(nproc)}" install
+        for f in d3d12.dll d3d12core.dll; do
+            if [ -f "$vkd3d_x32_stage/bin/$f" ]; then
+                cp -f "$vkd3d_x32_stage/bin/$f" "$OUT_DIR/vkd3d-proton-x32/$f"
+            else
+                find "$vkd3d_x32_build" -name "$f" -exec cp -f {} "$OUT_DIR/vkd3d-proton-x32/$f" \;
             fi
         done
     fi
@@ -447,14 +488,22 @@ REMOTE
     fi
 
     if [ "$DEPLOY_VKD3D" = "1" ]; then
-        echo "=== Deploying vkd3d-proton ARM64EC to ${HOST}:${TARGET_VKD3D_DIR} ==="
-        ssh_cmd "mkdir -p '${TARGET_VKD3D_DIR}'"
+        echo "=== Deploying vkd3d-proton ARM64EC + x32 to ${HOST}:${TARGET_VKD3D_DIR} ==="
+        ssh_cmd "mkdir -p '${TARGET_VKD3D_DIR}' '${TARGET_VKD3D_X32_DIR}'"
         for f in d3d12.dll d3d12core.dll; do
             local sha
             sha="$(sha256sum "$OUT_DIR/vkd3d-proton-arm64ec/$f" | awk '{print $1}')"
             scp_cmd "$OUT_DIR/vkd3d-proton-arm64ec/$f" "${HOST}:${TARGET_VKD3D_DIR}/${f}.new"
             ssh_cmd "echo '${sha}  ${TARGET_VKD3D_DIR}/${f}.new' | sha256sum -c - && chmod 0755 '${TARGET_VKD3D_DIR}/${f}.new' && mv -f '${TARGET_VKD3D_DIR}/${f}.new' '${TARGET_VKD3D_DIR}/${f}'"
         done
+        if [ -d "$OUT_DIR/vkd3d-proton-x32" ]; then
+            for f in d3d12.dll d3d12core.dll; do
+                local sha32
+                sha32="$(sha256sum "$OUT_DIR/vkd3d-proton-x32/$f" | awk '{print $1}')"
+                scp_cmd "$OUT_DIR/vkd3d-proton-x32/$f" "${HOST}:${TARGET_VKD3D_X32_DIR}/${f}.new"
+                ssh_cmd "echo '${sha32}  ${TARGET_VKD3D_X32_DIR}/${f}.new' | sha256sum -c - && chmod 0755 '${TARGET_VKD3D_X32_DIR}/${f}.new' && mv -f '${TARGET_VKD3D_X32_DIR}/${f}.new' '${TARGET_VKD3D_X32_DIR}/${f}'"
+            done
+        fi
     fi
     echo "=== Deploy complete ==="
 }
@@ -492,6 +541,9 @@ ls -lh "${BACKUP_DXVK_DIR}/" 2>/dev/null || echo "(no backup)"
 echo "=== ${TARGET_VKD3D_DIR} ==="
 ls -lh "${TARGET_VKD3D_DIR}/" 2>/dev/null || echo "(missing)"
 sha256sum "${TARGET_VKD3D_DIR}"/*.dll 2>/dev/null || true
+echo "=== ${TARGET_VKD3D_X32_DIR} ==="
+ls -lh "${TARGET_VKD3D_X32_DIR}/" 2>/dev/null || echo "(missing)"
+sha256sum "${TARGET_VKD3D_X32_DIR}"/*.dll 2>/dev/null || true
 REMOTE
 }
 

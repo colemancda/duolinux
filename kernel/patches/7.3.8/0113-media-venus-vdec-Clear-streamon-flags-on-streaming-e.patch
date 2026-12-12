@@ -1,0 +1,47 @@
+From 28c24f684a3cfba7b1f807a18a909a791e32012e Mon Sep 17 00:00:00 2001
+From: DuoLinux Builder <builder@duolinux.local>
+Date: Sat, 12 Dec 2026 08:33:19 -0700
+Subject: [PATCH 113/122] media: venus: vdec: Clear streamon flags on streaming
+ errors (5e979d1b7d)
+
+---
+ drivers/media/platform/qcom/venus/vdec.c | 11 +++++++----
+ 1 file changed, 7 insertions(+), 4 deletions(-)
+
+diff --git a/drivers/media/platform/qcom/venus/vdec.c b/drivers/media/platform/qcom/venus/vdec.c
+index ae6c2fc65..82cd03749 100644
+--- a/drivers/media/platform/qcom/venus/vdec.c
++++ b/drivers/media/platform/qcom/venus/vdec.c
+@@ -1257,6 +1257,10 @@ static int vdec_start_streaming(struct vb2_queue *q, unsigned int count)
+ 	vdec_pm_put(inst, false);
+ error:
+ 	venus_helper_buffers_done(inst, q->type, VB2_BUF_STATE_QUEUED);
++	if (q->type == V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE)
++		inst->streamon_out = 0;
++	else
++		inst->streamon_cap = 0;
+ 	mutex_unlock(&inst->lock);
+ 	return ret;
+ }
+@@ -1337,15 +1341,14 @@ static void vdec_stop_streaming(struct vb2_queue *q)
+ 
+ 	inst->session_error = 0;
+ 
+-	if (ret)
+-		goto unlock;
+-
+ 	if (q->type == V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE)
+ 		inst->streamon_out = 0;
+ 	else
+ 		inst->streamon_cap = 0;
+ 
+-unlock:
++	if (ret)
++		dev_err(inst->core->dev_dec, "dec: failed to stop streaming: %d\n", ret);
++
+ 	mutex_unlock(&inst->lock);
+ }
+ 
+-- 
+2.53.0
+

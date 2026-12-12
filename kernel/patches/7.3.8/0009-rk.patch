@@ -1,0 +1,28 @@
+From 854cc46066a1ef485a7857dea1c78ec80b9d34bf Mon Sep 17 00:00:00 2001
+From: DuoLinux Builder <builder@duolinux.local>
+Date: Sat, 12 Dec 2026 08:30:21 -0700
+Subject: [PATCH 009/122] rk:
+
+---
+ drivers/clk/qcom/clk-rcg2.c | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/clk/qcom/clk-rcg2.c b/drivers/clk/qcom/clk-rcg2.c
+index c44c51d86..9639a5b27 100644
+--- a/drivers/clk/qcom/clk-rcg2.c
++++ b/drivers/clk/qcom/clk-rcg2.c
+@@ -783,9 +783,9 @@ static int clk_rcg2_set_duty_cycle(struct clk_hw *hw, struct clk_duty *duty)
+ 	 */
+ 	d = clamp_val(d, 1, mask);
+ 
+-	if ((d / 2) > (n - m))
++	if (d > (n - m) * 2)
+ 		d = (n - m) * 2;
+-	else if ((d / 2) < (m / 2))
++	else if (d < m)
+ 		d = m;
+ 
+ 	not2d = ~d & mask;
+-- 
+2.53.0
+

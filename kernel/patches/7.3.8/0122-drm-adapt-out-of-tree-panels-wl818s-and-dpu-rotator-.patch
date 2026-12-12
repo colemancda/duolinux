@@ -1,0 +1,146 @@
+From e45fc3827fc1c39346765d8c57aaaf36838596f7 Mon Sep 17 00:00:00 2001
+From: DuoLinux Builder <builder@duolinux.local>
+Date: Sat, 12 Dec 2026 09:17:13 -0700
+Subject: [PATCH 122/122] drm: adapt out-of-tree panels, wl818s, and dpu
+ rotator to Linux 7.3 APIs
+
+---
+ drivers/gpu/drm/bridge/wl818s.c                | 2 +-
+ drivers/gpu/drm/msm/disp/dpu1/dpu_hw_rotator.c | 4 ++--
+ drivers/gpu/drm/msm/disp/dpu1/dpu_plane_rot.c  | 2 +-
+ drivers/gpu/drm/panel/panel-bm5460bb1.c        | 3 ++-
+ drivers/gpu/drm/panel/panel-gh7005.c           | 3 ++-
+ drivers/gpu/drm/panel/panel-hx83112a.c         | 3 ++-
+ drivers/gpu/drm/panel/panel-td4310.c           | 3 ++-
+ 7 files changed, 12 insertions(+), 8 deletions(-)
+
+diff --git a/drivers/gpu/drm/bridge/wl818s.c b/drivers/gpu/drm/bridge/wl818s.c
+index 43078340c..e92dc78d4 100644
+--- a/drivers/gpu/drm/bridge/wl818s.c
++++ b/drivers/gpu/drm/bridge/wl818s.c
+@@ -152,7 +152,7 @@ static int wl818s_get_modes(struct drm_bridge *bridge,
+ static const struct drm_bridge_funcs wl818s_bridge_funcs = {
+ 	.atomic_duplicate_state = drm_atomic_helper_bridge_duplicate_state,
+ 	.atomic_destroy_state = drm_atomic_helper_bridge_destroy_state,
+-	.atomic_reset = drm_atomic_helper_bridge_reset,
++	.atomic_create_state = drm_atomic_helper_bridge_create_state,
+ 	.attach = wl818s_attach,
+ 	.atomic_pre_enable = wl818s_atomic_pre_enable,
+ 	.atomic_enable = wl818s_atomic_enable,
+diff --git a/drivers/gpu/drm/msm/disp/dpu1/dpu_hw_rotator.c b/drivers/gpu/drm/msm/disp/dpu1/dpu_hw_rotator.c
+index 3f297946a..ddc91cdbf 100644
+--- a/drivers/gpu/drm/msm/disp/dpu1/dpu_hw_rotator.c
++++ b/drivers/gpu/drm/msm/disp/dpu1/dpu_hw_rotator.c
+@@ -580,10 +580,10 @@ static int rot_one_test(struct seq_file *s, struct dpu_hw_rotator *rot,
+ 	if (!fmt)
+ 		return -EINVAL;
+ 
+-	src_bo = msm_gem_new(dev, w * h * 4, MSM_BO_WC);
++	src_bo = msm_gem_new(dev, w * h * 4, MSM_BO_WC, NULL);
+ 	if (IS_ERR(src_bo))
+ 		return PTR_ERR(src_bo);
+-	dst_bo = msm_gem_new(dev, dw * dh * 4, MSM_BO_WC);
++	dst_bo = msm_gem_new(dev, dw * dh * 4, MSM_BO_WC, NULL);
+ 	if (IS_ERR(dst_bo))
+ 		goto put_src;
+ 	if (msm_gem_get_and_pin_iova(src_bo, dpu_kms->base.vm, &src_iova))
+diff --git a/drivers/gpu/drm/msm/disp/dpu1/dpu_plane_rot.c b/drivers/gpu/drm/msm/disp/dpu1/dpu_plane_rot.c
+index faacf8a7a..52baea6a5 100644
+--- a/drivers/gpu/drm/msm/disp/dpu1/dpu_plane_rot.c
++++ b/drivers/gpu/drm/msm/disp/dpu1/dpu_plane_rot.c
+@@ -100,7 +100,7 @@ static int dpu_plane_rot_alloc(struct drm_plane *plane,
+ 	bufs->vm = dpu_kms->base.vm;
+ 
+ 	for (i = 0; i < 3; i++) {
+-		bufs->bo[i] = msm_gem_new(plane->dev, sz, MSM_BO_WC);
++		bufs->bo[i] = msm_gem_new(plane->dev, sz, MSM_BO_WC, NULL);
+ 		if (IS_ERR(bufs->bo[i])) {
+ 			ret = PTR_ERR(bufs->bo[i]);
+ 			bufs->bo[i] = NULL;
+diff --git a/drivers/gpu/drm/panel/panel-bm5460bb1.c b/drivers/gpu/drm/panel/panel-bm5460bb1.c
+index 4024245fe..37c54e879 100644
+--- a/drivers/gpu/drm/panel/panel-bm5460bb1.c
++++ b/drivers/gpu/drm/panel/panel-bm5460bb1.c
+@@ -13,6 +13,7 @@
+ 
+ #include <drm/drm_mipi_dsi.h>
+ #include <drm/drm_modes.h>
++#include <drm/drm_of.h>
+ #include <drm/drm_panel.h>
+ #include <drm/drm_probe_helper.h>
+ 
+@@ -403,7 +404,7 @@ static int bm5460bb1_probe(struct mipi_dsi_device *dsi)
+ 	dsi->mode_flags = MIPI_DSI_MODE_VIDEO | MIPI_DSI_CLOCK_NON_CONTINUOUS;
+ 
+ 	/* Orientation */
+-	ret = of_drm_get_panel_orientation(dev->of_node, &ctx->orientation);
++	ret = drm_of_get_panel_orientation(dev->of_node, &ctx->orientation);
+ 	if (ret < 0) {
+ 		dev_err(dev, "failed to get orientation %d\n", ret);
+ 		return ret;
+diff --git a/drivers/gpu/drm/panel/panel-gh7005.c b/drivers/gpu/drm/panel/panel-gh7005.c
+index 3674ff7df..79fc9a171 100644
+--- a/drivers/gpu/drm/panel/panel-gh7005.c
++++ b/drivers/gpu/drm/panel/panel-gh7005.c
+@@ -11,6 +11,7 @@
+ 
+ #include <drm/drm_mipi_dsi.h>
+ #include <drm/drm_modes.h>
++#include <drm/drm_of.h>
+ #include <drm/drm_panel.h>
+ #include <drm/drm_probe_helper.h>
+ 
+@@ -265,7 +266,7 @@ static int gh7005_probe(struct mipi_dsi_device *dsi)
+ 	dsi->mode_flags = MIPI_DSI_MODE_VIDEO | MIPI_DSI_MODE_VIDEO_SYNC_PULSE |
+ 			  MIPI_DSI_MODE_LPM | MIPI_DSI_CLOCK_NON_CONTINUOUS;
+ 
+-	ret = of_drm_get_panel_orientation(dev->of_node, &ctx->orientation);
++	ret = drm_of_get_panel_orientation(dev->of_node, &ctx->orientation);
+ 	if (ret < 0)
+ 		ctx->orientation = DRM_MODE_PANEL_ORIENTATION_UNKNOWN;
+ 
+diff --git a/drivers/gpu/drm/panel/panel-hx83112a.c b/drivers/gpu/drm/panel/panel-hx83112a.c
+index c56254ec0..3e2fd50d9 100644
+--- a/drivers/gpu/drm/panel/panel-hx83112a.c
++++ b/drivers/gpu/drm/panel/panel-hx83112a.c
+@@ -13,6 +13,7 @@
+ 
+ #include <drm/drm_mipi_dsi.h>
+ #include <drm/drm_modes.h>
++#include <drm/drm_of.h>
+ #include <drm/drm_panel.h>
+ #include <drm/drm_probe_helper.h>
+ 
+@@ -571,7 +572,7 @@ static int hx83112a_probe(struct mipi_dsi_device *dsi)
+ 	dsi->format = MIPI_DSI_FMT_RGB888;
+ 	dsi->mode_flags = ctx->desc->mode_flags;
+ 
+-	ret = of_drm_get_panel_orientation(dev->of_node, &ctx->orientation);
++	ret = drm_of_get_panel_orientation(dev->of_node, &ctx->orientation);
+ 	if (ret < 0)
+ 		return dev_err_probe(dev, ret, "Failed to get orientation\n");
+ 
+diff --git a/drivers/gpu/drm/panel/panel-td4310.c b/drivers/gpu/drm/panel/panel-td4310.c
+index 43878c4eb..7d95735b2 100644
+--- a/drivers/gpu/drm/panel/panel-td4310.c
++++ b/drivers/gpu/drm/panel/panel-td4310.c
+@@ -12,6 +12,7 @@
+ 
+ #include <drm/drm_mipi_dsi.h>
+ #include <drm/drm_modes.h>
++#include <drm/drm_of.h>
+ #include <drm/drm_panel.h>
+ #include <drm/drm_probe_helper.h>
+ 
+@@ -235,7 +236,7 @@ static int td4310_probe(struct mipi_dsi_device *dsi)
+ 	                  MIPI_DSI_MODE_LPM | MIPI_DSI_CLOCK_NON_CONTINUOUS;
+ 
+ 	/* Orientation */
+-	ret = of_drm_get_panel_orientation(dev->of_node, &ctx->orientation);
++	ret = drm_of_get_panel_orientation(dev->of_node, &ctx->orientation);
+ 	if (ret < 0) {
+ 		ctx->orientation = DRM_MODE_PANEL_ORIENTATION_UNKNOWN;
+ 	}
+-- 
+2.53.0
+

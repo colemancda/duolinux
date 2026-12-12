@@ -1,0 +1,26 @@
+From 80a0e928ae59642a7ab4640917968d8e7c493008 Mon Sep 17 00:00:00 2001
+From: DuoLinux Builder <builder@duolinux.local>
+Date: Sat, 12 Dec 2026 08:33:20 -0700
+Subject: [PATCH 114/122] media: venus: venc: avoid modulo by zero when
+ computing B-frames (c0aa6ecff9)
+
+---
+ drivers/media/platform/qcom/venus/venc_ctrls.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/media/platform/qcom/venus/venc_ctrls.c b/drivers/media/platform/qcom/venus/venc_ctrls.c
+index 4d36c44f9..14ab8059b 100644
+--- a/drivers/media/platform/qcom/venus/venc_ctrls.c
++++ b/drivers/media/platform/qcom/venus/venc_ctrls.c
+@@ -40,7 +40,7 @@ static int venc_calc_bpframes(u32 gop_size, u32 conseq_b, u32 *bf, u32 *pf)
+ 
+ 	b = p = half;
+ 
+-	for (; b <= gop_size - 1; b++, p--) {
++	for (; b <= gop_size - 1 && p; b++, p--) {
+ 		if (b % p)
+ 			continue;
+ 
+-- 
+2.53.0
+

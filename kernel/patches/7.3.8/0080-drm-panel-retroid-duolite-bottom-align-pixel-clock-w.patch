@@ -1,0 +1,26 @@
+From b869cc6778396d61200dd85a13fd240a10043070 Mon Sep 17 00:00:00 2001
+From: DuoLinux Builder <builder@duolinux.local>
+Date: Sat, 12 Dec 2026 08:30:59 -0700
+Subject: [PATCH 080/122] drm/panel: retroid-duolite-bottom: align pixel clock
+ with DSI-1 hardware vblank (84848 kHz)
+
+---
+ drivers/gpu/drm/panel/panel-retroid-duolite-bottom.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/gpu/drm/panel/panel-retroid-duolite-bottom.c b/drivers/gpu/drm/panel/panel-retroid-duolite-bottom.c
+index 2f19ac5ea..441e57ac3 100644
+--- a/drivers/gpu/drm/panel/panel-retroid-duolite-bottom.c
++++ b/drivers/gpu/drm/panel/panel-retroid-duolite-bottom.c
+@@ -70,7 +70,7 @@ static int duolite_bottom_unprepare(struct drm_panel *panel)
+ 
+ /* From the bridge EDID ("GH7005"), which reports no physical size */
+ static const struct drm_display_mode duolite_bottom_mode = {
+-	.clock = 85090,
++	.clock = 84848,
+ 	.hdisplay = 1280,
+ 	.hsync_start = 1280 + 90,
+ 	.hsync_end = 1280 + 90 + 40,
+-- 
+2.53.0
+
