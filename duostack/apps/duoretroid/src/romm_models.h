@@ -86,10 +86,27 @@ struct RommConfig {
     QString username;                                   // Fetched from /api/users/me or user-configured
     QString deviceId;                                   // Registered via /api/devices or RFC-8628 pairing
     QString saveSyncMode = QStringLiteral("manual");    // off | manual | auto
+    bool retroArchWebdavSync = false;                   // Opt-in RetroArch v1.22.2 native WebDAV (/api/sync/retroarch/, HTTP Basic Auth)
     int periodicSyncMinutes = 5;                        // 0 = disabled; periodic background save push during play
     QString lastCatalogSyncIso;                         // ISO-8601 timestamp for updated_after delta sync
     QHash<QString, QString> platformLocalDirOverrides;  // duoSystemId -> custom local ROM directory
 };
+
+struct RetroArchWebdavConfig {
+    bool enabled = false;
+    QString url;        // Must end with /api/sync/retroarch/
+    QString username;   // Local RomM account username (RetroArch v1.22.2 sends HTTP Basic Auth)
+    QString password;   // Local RomM account password (stored 0600 in romm_auth.json; RomM 5.4.1 rejects rmm_* tokens in Basic Auth)
+};
+
+inline QString buildRommRetroArchWebdavUrl(QString baseUrl) {
+    baseUrl = baseUrl.trimmed();
+    while (baseUrl.endsWith(QLatin1Char('/')))
+        baseUrl.chop(1);
+    if (baseUrl.isEmpty())
+        return {};
+    return baseUrl + QStringLiteral("/api/sync/retroarch/");
+}
 
 struct RommHeartbeatInfo {
     bool ok = false;

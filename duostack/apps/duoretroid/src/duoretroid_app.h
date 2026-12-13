@@ -188,13 +188,15 @@ public:
                                                           const QString &mangohudBin = {},
                                                           const QProcessEnvironment &baseEnv = QProcessEnvironment::systemEnvironment());
 
-    // Testable RetroArch --appendconfig generator (fixes 1728x3072 DSI-1 portrait-overscan swapchain bug)
+    // Testable RetroArch --appendconfig generator (fixes 1728x3072 DSI-1 portrait-overscan swapchain bug
+    // and optionally wires RetroArch v1.22.2 native RomM WebDAV Cloud Sync from dynamic settings)
     static QString buildRetroArchAppendConfig(const QString &videoDriver,
                                               bool rewindEnabled,
                                               const QString &biosDir,
                                               const QString &coreOptDir,
                                               const QString &saveDir,
-                                              const QString &stateDir);
+                                              const QString &stateDir,
+                                              const RetroArchWebdavConfig &webdav = {});
 
     // Ingests new samples from a MangoHud v0.7.x CSV file or output_folder directory
     QVector<double> ingestMangoHudCsv(const QString &dirOrFilePath, qint64 minEpochSec = 0);

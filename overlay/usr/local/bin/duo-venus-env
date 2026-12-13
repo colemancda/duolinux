@@ -1,0 +1,11 @@
+#!/bin/sh
+# DuoLinux SM6125 Qualcomm Venus AR50 DRM PRIME zero-copy media wrapper.
+# Prepends /opt/ffmpeg-venus/lib-codec (libavcodec.so.61 only) so libmpv-based
+# media apps (DuoFin, DuoTube, mpv) gain zero-copy v4l2m2m DRM PRIME decode on
+# H.264/HEVC/VP9 1080p60 while preserving Debian stock libavformat.so.61
+# (gnutls HTTPS + 75 protocols) and leaving system /usr/bin/ffmpeg encoders
+# (libx264/libx265/libvpx/libdav1d) untouched.
+if [ -d /opt/ffmpeg-venus/lib-codec ]; then
+    export LD_LIBRARY_PATH="/opt/ffmpeg-venus/lib-codec${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+fi
+exec "$@"

@@ -19,7 +19,7 @@ The Lite is **not** the flagship Duo. It is a Qualcomm **QCS6125 / SM6125** devi
 | Power | 6000 mAh, PMI632 + charger, battery OCV table in the DTS |
 | Cooling | PWM fan with thermal trips from 45 °C |
 | Input | RSInput UART gamepad, volume key, hall lid sensor |
-| Motion (IMU) | **QST `QMI8658`** 6-axis Accel+Gyro (`5–400 Hz`) on SSC QUP `I2C-9` addr `0x6B`, `IRQ TLMM GPIO 81`, orient `(+y,+x,-z)` (+ magnetometer configs in `persist/sensors/`) |
+| Motion (IMU) | **LIVE 9-Axis Unlocked:** **QST `QMI8658`** 6-axis Accel+Gyro (`20 Hz` live / `5–400 Hz` HW) + **QST `QMC6308`** 3-axis Magnetometer (`~10 Hz`) over `7.3.8` ADSP FastRPC (`0123`, `QUPV3_1_SE2` TrustZone-owned) + `hexagonrpcd` (`0.00 ctx/s` idle) + `libssc` + `duo-imu-bridge` |
 | USB | USB-C 3.1 with DisplayPort alt mode (SM6125 DP controller) |
 
 ## Device tree facts
@@ -135,14 +135,14 @@ loudest value. That kernel was installed for a short while and is superseded.
 
 **Solved in production (`0081` + `0091` + `52-duo-mic-s16.conf`).** Built-in DMIC2 works out of the box via sibling `va-macro` clock bring-up ([`0081`](../kernel/patches/7.2.11/0081-ASoC-codecs-lpass-tx-macro-enable-VA-DMIC-clock-on-S.patch)), DT `VA_DMIC` sample-rate/clock configuration ([`0091`](../kernel/patches/7.2.11/0091-arm64-dts-qcom-sm6125-duo-lite-set-VA-DMIC-rate-and-.patch)), forced `S16LE` capture format ([`52-duo-mic-s16.conf`](../out/device-config/etc-wireplumber/52-duo-mic-s16.conf)), and `TX_DEC0 Volume = 120` (`+36 dB`). See [MICROPHONE.md](MICROPHONE.md) and [benchmarks/AUDIO-AND-DMIC.md](benchmarks/AUDIO-AND-DMIC.md).
 
-## Motion Sensors (IMU — QST `QMI8658`)
+## Motion Sensors (9-Axis IMU — QST `QMI8658` + `QMC6308` — UNLOCKED)
 
-Read-only inspection of the factory `persist` partition (`/dev/mmcblk1p9`, `persist/sensors/acc_gyro_regdata.txt` & `persist/sensors/registry/registry/qmi8658_0_platform.{config,orient}`) identified the exact physical IMU hardware on the Retroid Pocket Duo Lite:
+**Status (`2026-12-12`, Wave 3): LIVE 9-AXIS HARDWARE UNLOCKED** via `7.3.8` ADSP FastRPC ([`0123`](../kernel/patches/7.3.8/0123-arm64-dts-qcom-sm6125-enable-adsp-fastrpc-and-compute-cb.patch), `/dev/fastrpc-adsp`, IOMMU SIDs `0x43`/`0x44`) + patched `hexagonrpcd` ([`patches/hexagonrpcd/0001-*.patch`](../patches/hexagonrpcd/0001-rpcd_builder-map-SM6125-QMI8658-persist-sensor-files.patch)) + `libssc v0.4.4` + [`toolkit/imu/`](../toolkit/imu/):
 
-- **6-Axis Accel + Gyro:** **QST `QMI8658`** (`min_odr = 5 Hz`, `max_odr = 400 Hz`)
-- **Physical Bus & IRQ:** **SSC QUP `I2C-9`** (`bus_type = 0`, `bus_instance = 9`), I2C address **`0x6B`** (`107`, `400 kHz`), **`IRQ TLMM GPIO 81`** (`irq_is_chip_pin = 1`, `irq_trigger_type = 3`)
-- **Power Rails & Orientation:** `vddio_rail = /pmic/client/sensor_vddio`, `vdd_rail = /see/rail/eLDO`; mounting matrix **`x = +y, y = +x, z = -z`**
-- **ADSP/SSC & Userspace Bridge Status:** Live `qrtr-lookup` exposes QMI Service `400` (`SNS_CLIENT_SVC_V01`) on Node `5` Port `14` and `/opt/duo-imu/` (`libssc v0.4.4`, [`toolkit/imu/`](../toolkit/imu/)) receives live ADSP indications with `0.00 ctx/s` `InputPlumber` interference, while ADSP `sns_registry` awaits FastRPC + `hexagonrpcd` (or a direct AP Linux I2C/IIO driver on `I2C-9 0x6B GPIO 81`) to stream live 400 Hz SUIDs in Wave 3. See [benchmarks/upstream_oss_wave2_integration_matrix.md](benchmarks/upstream_oss_wave2_integration_matrix.md).
+- **6-Axis Accel + Gyro:** **QST `QMI8658`** (`20.0 Hz` live stream, `Z = +9.67 m/s²`, `5–400 Hz` HW ODR, mounting matrix `x = +y, y = +x, z = -z`, TrustZone ADSP-owned `QUPV3_1_SE2` `0x04c88000` with ADSP NPA power rails)
+- **3-Axis Magnetometer (Bonus):** **QST `QMC6308`** (`~10.0 Hz` live Earth geomagnetic vector: `25.5, -89.1, -78.0 μT`)
+- **Services & Overhead:** `hexagonrpcd-adsp-sensors.service` (`enabled` + `active`, **`0.00 ctx/s` / `0.00% CPU`**, `480 KiB` RSS at idle, `0` SMMU/ADSP faults); `duo-imu-bridge.service` (installed **opt-in**, exposes `uinput` `Retroid Pocket Duo Lite IMU` `INPUT_PROP_ACCELEROMETER`, `0` InputPlumber conflict). See [benchmarks/upstream_oss_wave3_and_batch_a_matrix.md](benchmarks/upstream_oss_wave3_and_batch_a_matrix.md).
+- **3.5 mm Headset Jack (`wcd937x` SoundWire):** Verified on `7.3.8` — both RX/TX SoundWire slaves `Attached`, `a470000.soundwire` `power/control=on`, `/dev/input/event8` jack registered, **`25/25`** UCM2 `HiFi` controls & PipeWire `[Out] Headphones` / `[In] Headset` routes active (`0` errors; physical plug-in awaits manual TRRS/TRS insertion test).
 
 ## Sources
 

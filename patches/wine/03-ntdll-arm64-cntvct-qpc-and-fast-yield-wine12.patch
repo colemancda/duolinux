@@ -1,13 +1,12 @@
+From 5bd0aad0ab9339aee3c72b5a4b195887822f4633 Mon Sep 17 00:00:00 2001
 From: DuoLinux <duolinux@local>
-Subject: [PATCH] ntdll: ARM64 direct CNTVCT_EL0 QPC fastpath and fast NtYieldExecution
+Date: Sat, 12 Dec 2026 18:56:50 -0700
+Subject: [PATCH] ntdll: ARM64 direct CNTVCT_EL0 QPC fastpath and fast
+ NtYieldExecution
 
-Rebased onto Wine 12.0 (wine-12.0-rc2):
-1. Add direct userspace CNTVCT_EL0 -> 10 MHz QPC fastpath in monotonic_counter()
-   (bypasses vDSO clock_gettime seqlock + 128-bit division on every
-   NtQueryPerformanceCounter while preserving exact monotonic continuity
-   with CLOCK_BOOTTIME on Cortex-A73 / ARM64).
-2. Remove 2x getrusage(RUSAGE_THREAD) syscalls around sched_yield() in
-   NtYieldExecution() (eliminates ~1.5% kernel syscall overhead on SwitchToThread/Sleep(0)).
+---
+ dlls/ntdll/unix/sync.c | 61 +++++++++++++++++++++++++++++++++++-------
+ 1 file changed, 51 insertions(+), 10 deletions(-)
 
 diff --git a/dlls/ntdll/unix/sync.c b/dlls/ntdll/unix/sync.c
 index 269990c9..0e17fc96 100644
@@ -92,3 +91,6 @@ index 269990c9..0e17fc96 100644
      return STATUS_SUCCESS;
  #else
      return STATUS_NO_YIELD_PERFORMED;
+-- 
+2.53.0
+

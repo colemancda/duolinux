@@ -1,11 +1,12 @@
 [Unit]
-Description=DuoLinux Qualcomm ADSP/SSC IMU to uinput bridge
-After=qrtr-ns.service pd-mapper.service
-Wants=qrtr-ns.service pd-mapper.service
+Description=DuoLinux Qualcomm ADSP/SSC 6-Axis IMU to uinput bridge
+After=qrtr-ns.service pd-mapper.service hexagonrpcd-adsp-sensors.service
+Wants=qrtr-ns.service pd-mapper.service hexagonrpcd-adsp-sensors.service
 
 [Service]
 Type=simple
-ExecStart=/usr/local/bin/duo-imu-bridge --name "Retroid Pocket Duo Lite IMU"
+Environment=LD_LIBRARY_PATH=/opt/duo-imu/lib
+ExecStart=/opt/duo-imu/bin/duo-imu-bridge --name "Retroid Pocket Duo Lite IMU"
 Restart=on-failure
 RestartSec=3
 

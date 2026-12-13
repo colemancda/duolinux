@@ -103,6 +103,9 @@ DuoRetroid includes a built-in **Recompiled Native Ports Manager** (`port_manage
 | Game | RomM ROM | Runtime Pin | Status | Last Tested |
 |---|---|---|---|---|
 | [**Need for Speed: Underground 2**](ports/nfsu2/GAME.md) | `rom 990` (`win`) | `manuelpllull/nfsu2-recompiled-r36s @ v1.1.0` (`nfsu2.aarch64.v10`, ref `codepdbh/nfsu2-recompiled @ v0.14.19`) | 🟢 **Verified** (`--cap30` **`29.67` Bal / `29.85` Max** Locked; `--cap60` **`48.71` Grid / `47.31` Open** Bal via `libduo_sched.so` v2 A73 remap · [Test Log](ports/nfsu2/TESTS.md)) | `2026-12-10` |
+| [**Star Fox 64**](ports/starfox64/GAME.md) | User `.z64` (`n64`) | `sonicdcer/Starfox64Recomp @ 1.0.3` (`Linux-ARM64`, RT64 Vulkan) | ⚪ **Ready for testing** *(Unverified on Duo Lite · [Test Log](ports/starfox64/TESTS.md))* | `Unverified` |
+| [**Banjo-Kazooie**](ports/banjo/GAME.md) | User `.z64` (`n64`) | `BanjoRecomp/BanjoRecomp @ v1.0.2` (`Linux-ARM64`, RT64 Vulkan) | ⚪ **Ready for testing** *(Unverified on Duo Lite · [Test Log](ports/banjo/TESTS.md))* | `Unverified` |
+| [**The Legend of Zelda: Majora's Mask**](ports/zelda64/GAME.md) | User `.z64` (`n64`) | `Zelda64Recomp/Zelda64Recomp @ v1.2.2` (`Linux-ARM64`, RT64 Vulkan) | ⚪ **Ready for testing** *(Unverified on Duo Lite · [Test Log](ports/zelda64/TESTS.md))* | `Unverified` |
 
 - **Upstream Drift Detection (`scripts/watch_upstream.sh`):** Run `./scripts/watch_upstream.sh [--json]` to check pinned tags in `ports/*/upstream.lock` against GitHub Releases (exit `0` = up-to-date, `2` = update available, `1` = error).
 - **`r36s` `latest`-Tag Quirk:** On `manuelpllull/nfsu2-recompiled-r36s`, GitHub's `/releases/latest` endpoint can point to a skeleton `pr6` release (`v1.0.0-r36s-pr6-95641a1`, `13,435 B` zip) that contains **no ARM64 binaries**. `watch_upstream.sh` explicitly inspects `/releases` asset sizes (`>= 20 MiB` binary zips) and flags skeleton `latest` tags instead of suggesting a broken runtime downgrade/upgrade.

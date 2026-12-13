@@ -1,0 +1,13 @@
+# Upstream release lock for Star Fox 64 (DuoRetroid Official Linux-ARM64 Recompiled Port)
+# Checked by duostack/apps/duoretroid/scripts/watch_upstream.sh
+
+port_slug=starfox64
+romm_id=0
+
+github_repo=sonicdcer/Starfox64Recomp
+github_tag=1.0.3
+github_asset=Starfox64Recompiled-v1.0.3-Linux-ARM64-Release.zip
+github_asset_sha256=85408daa5ceac1fc208a744b0a35fb316c417d62c709761aceb242353fb2a1c0
+github_asset_bytes=14074262
+arm64_asset_regex=Linux-ARM64.*\.(zip|tar\.gz|tar\.xz|AppImage)$
+renderer=RT64 (Vulkan)

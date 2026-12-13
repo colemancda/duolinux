@@ -36,6 +36,8 @@ public:
     static bool saveConfig(const RetroidConfig &cfg);
     static QString loadRommToken();
     static bool saveRommToken(const QString &token);
+    static QString loadRommWebdavPassword();
+    static bool saveRommWebdavPassword(const QString &password);
     static void ensureDefaultFolders();
     static QString cleanRomTitle(const QString &fileName);
 

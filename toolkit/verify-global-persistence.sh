@@ -428,9 +428,9 @@ else
 fi
 
 if grep -q '^gpu-context=waylandvk$' /etc/mpv/mpv.conf 2>/dev/null && \
-   grep -q '^hwdec=v4l2m2m-copy$' /etc/mpv/mpv.conf 2>/dev/null && \
+   grep -qE '^hwdec=v4l2m2m(,v4l2m2m-copy|-copy)?$' /etc/mpv/mpv.conf 2>/dev/null && \
    grep -q '^\[duo-highfps-1080p60\]$' /etc/mpv/mpv.conf 2>/dev/null; then
-    ok "D04 /etc/mpv/mpv.conf Turnip Wayland + Venus + 1080p60 profile"
+    ok "D04 /etc/mpv/mpv.conf Turnip Wayland + Venus DRM PRIME + 1080p60 profile"
 else
     fail "D04 /etc/mpv/mpv.conf missing expected settings"
 fi

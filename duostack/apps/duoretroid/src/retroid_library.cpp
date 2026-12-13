@@ -179,13 +179,59 @@ QString RetroidLibrary::loadRommToken() {
 bool RetroidLibrary::saveRommToken(const QString &token) {
     QDir().mkpath(configDir());
     const QString path = rommAuthPath();
-    if (token.trimmed().isEmpty()) {
+    QJsonObject o;
+    {
+        QFile existing(path);
+        if (existing.open(QIODevice::ReadOnly))
+            o = QJsonDocument::fromJson(existing.readAll()).object();
+    }
+    const QString clean = token.trimmed();
+    if (clean.isEmpty())
+        o.remove(QStringLiteral("token"));
+    else
+        o.insert(QStringLiteral("token"), clean);
+    if (o.isEmpty()) {
         if (QFileInfo::exists(path))
             QFile::remove(path);
         return true;
     }
+    QSaveFile sf(path);
+    if (!sf.open(QIODevice::WriteOnly))
+        return false;
+    const QByteArray bytes = QJsonDocument(o).toJson(QJsonDocument::Compact);
+    if (sf.write(bytes) != bytes.size() || !sf.commit())
+        return false;
+    QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+    ::chmod(QFile::encodeName(path).constData(), 0600);
+    return true;
+}
+
+QString RetroidLibrary::loadRommWebdavPassword() {
+    QFile f(rommAuthPath());
+    if (!f.open(QIODevice::ReadOnly))
+        return {};
+    const QJsonObject o = QJsonDocument::fromJson(f.readAll()).object();
+    return o.value(QStringLiteral("webdavPassword")).toString();
+}
+
+bool RetroidLibrary::saveRommWebdavPassword(const QString &password) {
+    QDir().mkpath(configDir());
+    const QString path = rommAuthPath();
     QJsonObject o;
-    o.insert(QStringLiteral("token"), token.trimmed());
+    {
+        QFile existing(path);
+        if (existing.open(QIODevice::ReadOnly))
+            o = QJsonDocument::fromJson(existing.readAll()).object();
+    }
+    if (password.isEmpty())
+        o.remove(QStringLiteral("webdavPassword"));
+    else
+        o.insert(QStringLiteral("webdavPassword"), password);
+    if (o.isEmpty()) {
+        if (QFileInfo::exists(path))
+            QFile::remove(path);
+        return true;
+    }
     QSaveFile sf(path);
     if (!sf.open(QIODevice::WriteOnly))
         return false;
@@ -288,6 +334,7 @@ RetroidConfig RetroidLibrary::loadConfig() {
         cfg.romm.username = ro.value(QStringLiteral("username")).toString().trimmed();
         cfg.romm.deviceId = ro.value(QStringLiteral("deviceId")).toString().trimmed();
         cfg.romm.saveSyncMode = rommSaveSyncModeKey(parseRommSaveSyncMode(ro.value(QStringLiteral("saveSyncMode")).toString()));
+        cfg.romm.retroArchWebdavSync = ro.value(QStringLiteral("retroArchWebdavSync")).toBool(false);
         cfg.romm.periodicSyncMinutes = std::clamp(ro.value(QStringLiteral("periodicSyncMinutes")).toInt(5), 0, 120);
         cfg.romm.lastCatalogSyncIso = ro.value(QStringLiteral("lastCatalogSyncIso")).toString().trimmed();
         const QJsonObject pdo = ro.value(QStringLiteral("platformLocalDirOverrides")).toObject();
@@ -374,6 +421,7 @@ bool RetroidLibrary::saveConfig(const RetroidConfig &cfg) {
     if (!cfg.romm.username.isEmpty()) ro.insert(QStringLiteral("username"), cfg.romm.username);
     if (!cfg.romm.deviceId.isEmpty()) ro.insert(QStringLiteral("deviceId"), cfg.romm.deviceId);
     ro.insert(QStringLiteral("saveSyncMode"), rommSaveSyncModeKey(parseRommSaveSyncMode(cfg.romm.saveSyncMode)));
+    ro.insert(QStringLiteral("retroArchWebdavSync"), cfg.romm.retroArchWebdavSync);
     ro.insert(QStringLiteral("periodicSyncMinutes"), cfg.romm.periodicSyncMinutes);
     if (!cfg.romm.lastCatalogSyncIso.isEmpty()) ro.insert(QStringLiteral("lastCatalogSyncIso"), cfg.romm.lastCatalogSyncIso);
     if (!cfg.romm.platformLocalDirOverrides.isEmpty()) {

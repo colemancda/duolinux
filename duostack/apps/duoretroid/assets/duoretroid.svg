@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0A0E17"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+    <linearGradient id="topGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FF7A1A"/>
+      <stop offset="55%" stop-color="#EA580C"/>
+      <stop offset="100%" stop-color="#C2410C"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Obsidian rounded squircle base -->
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#bgGrad)" stroke="#26344A" stroke-width="2.5"/>
+
+  <!-- Upper 16:9 Stage screen -->
+  <rect x="18" y="20" width="92" height="50" rx="9" fill="url(#topGrad)"/>
+  <rect x="18" y="20" width="92" height="50" rx="9" fill="none" stroke="#FFEDD5" stroke-opacity="0.32" stroke-width="1.5"/>
+
+  <!-- Classic retro D-pad (left) -->
+  <rect x="31" y="41.5" width="22" height="7" rx="2.2" fill="#FFFFFF" fill-opacity="0.96"/>
+  <rect x="38.5" y="34" width="7" height="22" rx="2.2" fill="#FFFFFF" fill-opacity="0.96"/>
+  <circle cx="42" cy="45" r="2.2" fill="#EA580C"/>
+
+  <!-- Select / Start angled pills (center) -->
+  <rect x="57" y="51" width="6.5" height="2.8" rx="1.4" transform="rotate(-24 60.25 52.4)" fill="#FFFFFF" fill-opacity="0.78"/>
+  <rect x="65.5" y="51" width="6.5" height="2.8" rx="1.4" transform="rotate(-24 68.75 52.4)" fill="#FFFFFF" fill-opacity="0.78"/>
+
+  <!-- ABXY diamond face buttons (right) -->
+  <circle cx="86" cy="36.5" r="4.1" fill="#FFFFFF" fill-opacity="0.96"/>
+  <circle cx="86" cy="53.5" r="4.1" fill="#FFFFFF" fill-opacity="0.96"/>
+  <circle cx="77.5" cy="45" r="4.1" fill="#FFFFFF" fill-opacity="0.96"/>
+  <circle cx="94.5" cy="45" r="4.1" fill="#FFFFFF" fill-opacity="0.96"/>
+
+  <!-- Dual-screen hinge bar -->
+  <rect x="46" y="73" width="36" height="3" rx="1.5" fill="#FB923C" fill-opacity="0.88"/>
+
+  <!-- Lower 4:3 Deck console carousel -->
+  <rect x="30" y="79" width="68" height="31" rx="7" fill="#0B111E" stroke="#FB923C" stroke-opacity="0.6" stroke-width="2"/>
+  <rect x="36" y="85" width="15" height="19" rx="3" fill="#1E293B"/>
+  <rect x="54.5" y="83.5" width="19" height="22" rx="3.5" fill="#FB923C"/>
+  <rect x="59.5" y="88" width="9" height="6.5" rx="1.5" fill="#FFFFFF" fill-opacity="0.92"/>
+  <rect x="60.5" y="97.5" width="7" height="2.5" rx="1.25" fill="#FFFFFF" fill-opacity="0.75"/>
+  <rect x="77" y="85" width="15" height="19" rx="3" fill="#1E293B"/>
+</svg>

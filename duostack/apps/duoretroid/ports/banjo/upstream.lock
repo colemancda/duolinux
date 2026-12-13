@@ -1,0 +1,13 @@
+# Upstream release lock for Banjo-Kazooie (DuoRetroid Official Linux-ARM64 Recompiled Port)
+# Checked by duostack/apps/duoretroid/scripts/watch_upstream.sh
+
+port_slug=banjo
+romm_id=0
+
+github_repo=BanjoRecomp/BanjoRecomp
+github_tag=v1.0.2
+github_asset=BanjoRecompiled-v1.0.2-Linux-ARM64.tar.gz
+github_asset_sha256=53515be8bc453bc32ed8cbc72e3cd06350ab4a28bd94b0aa6499d4b963a83757
+github_asset_bytes=8414426
+arm64_asset_regex=Linux-ARM64.*\.(zip|tar\.gz|tar\.xz|AppImage)$
+renderer=RT64 (Vulkan)

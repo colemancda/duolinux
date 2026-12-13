@@ -1,7 +1,7 @@
 # Build
 
 > [!NOTE]
-> **Image Builder vs. Live Production Stack (`2026-12-10`):** The `duo` image-builder commands below describe assembling the initial microSD bootstrap image (`ROCKNIX 7.2.0` base). The current production eMMC stack — Lean `K1` kernel **`7.2.11-nf-va48-a73-p2`** (`toolkit/kernel/build-a73-kernel.sh`), Clang IR PGO **`Mesa 26.3.1`** (`toolkit/cross/build-mesa-a610.sh`), **`FEX-2612`** (`toolkit/cross/build-fex-arm64ec.sh`), **`DXVK 2.7.1`** (`toolkit/cross/build-dxvk-arm64ec.sh`), **`InputPlumber v0.85.0`** (`toolkit/cross/build-inputplumber.sh`), and the **9-app DuoStack** C++20/Qt6 suite (`duostack/scripts/`) — is cross-compiled cleanly from WSL/Linux using the scripts under `toolkit/`. See [KERNEL.md](KERNEL.md) and [STATE.md](STATE.md).
+> **Image Builder vs. Live Production Stack (`2026-12-12`):** The `duo` image-builder commands below describe assembling the initial microSD bootstrap image (`ROCKNIX 7.2.0` base). The current production eMMC stack — Lean `K1` kernel **`7.3.8-nf-va48-a73`** (`123` patches under `kernel/patches/7.3.8/`, `toolkit/kernel/build-a73-kernel.sh --series 7.3.8 --lean-c3`), Clang ThinLTO **`Mesa 26.3.2`** (`toolkit/cross/build-mesa-a610.sh`), **`FEX-2612.1`** (`toolkit/cross/build-fex-arm64ec.sh`), **`DXVK 2.7.1`** (`toolkit/cross/build-dxvk-arm64ec.sh`), **`vkd3d-proton v3.2`** (`patches/vkd3d-proton/`), **`InputPlumber v0.86.0`** (`toolkit/cross/build-inputplumber.sh`, `patches/inputplumber/`), **`hexagonrpcd` + `libssc` + `duo-imu-bridge`** (hardware 9-axis `QMI8658`+`QMC6308` IMU, `toolkit/imu/`), and the **9-app DuoStack** C++20/Qt6 suite (`duostack/scripts/`) — is cross-compiled cleanly from WSL/Linux using the scripts under `toolkit/`. See [KERNEL.md](KERNEL.md) and [STATE.md](STATE.md).
 
 ## Host requirements
 
@@ -113,9 +113,10 @@ What we compile, and where:
 
 | Component | Language | Script | Output |
 |---|---|---|---|
-| Kernel + modules | C | `toolkit/kernel/build-nf-7.2.11.sh` | `~/rocknix-nf/KERNEL-7.2.11-nf`, `modules-*.tgz` |
-| InputPlumber (patched) | Rust | `toolkit/cross/build-inputplumber.sh` | `out/build/inputplumber` |
-| wvkbd (uinput fork) | C | `toolkit/cross/build-wvkbd.sh` | `~/builds/out/wvkbd-mobintl` |
+| Kernel `7.3.8` / `7.2.11` + modules | C | `toolkit/kernel/build-a73-kernel.sh` | `KERNEL-7.3.8-nf-va48-a73`, `modules-*.tgz`, `sm6125-*.dtb` |
+| Mesa `26.3.2` Turnip/Freedreno | C/C++ | `toolkit/cross/build-mesa-a610.sh` | `/opt/mesa-a610/` |
+| FEX-2612.1 + DXVK 2.7.1 | C++ | `toolkit/cross/build-{fex,dxvk}-arm64ec.sh` | ARM64EC/WOW64 DLLs |
+| InputPlumber `v0.86.0` (patched) | Rust | `toolkit/cross/build-inputplumber.sh` | `out/build/inputplumber` |
 | whisper.cpp (local STT) | C/C++ | `toolkit/cross/build-whispercpp.sh` | `~/builds/out/whisper-cli` |
 
 Not built from source, on purpose: mpv, kate, Tsukimi, Moonlight, the Jellyfin client, Tailscale —

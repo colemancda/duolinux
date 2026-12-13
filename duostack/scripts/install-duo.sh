@@ -46,7 +46,7 @@ scp "${SSH_OPTS[@]}" "$BUILD_DIR/duofin" "$TARGET:/tmp/duofin.new"
 scp "${SSH_OPTS[@]}" "$DUOFIN_DIR/assets/duofin.svg" "$TARGET:/tmp/duofin.svg.new"
 scp "${SSH_OPTS[@]}" "$DUOFIN_DIR/packaging/duofin.desktop" "$TARGET:/tmp/duofin.desktop.new"
 
-EXTRA_APPS=(duobooks duomanga duoread duotube duospot duosetup)
+EXTRA_APPS=(duobooks duomanga duoread duotube duospot duosetup duoretroid duosteam)
 INSTALLED_APPS=""
 for app in "${EXTRA_APPS[@]}"; do
     bin_path="$BUILD_DIR/apps/$app/$app"
@@ -54,8 +54,10 @@ for app in "${EXTRA_APPS[@]}"; do
         scp "${SSH_OPTS[@]}" "$bin_path" "$TARGET:/tmp/$app.new"
         scp "${SSH_OPTS[@]}" "$DUOFIN_DIR/apps/$app/assets/$app.svg" "$TARGET:/tmp/$app.svg.new"
         scp "${SSH_OPTS[@]}" "$DUOFIN_DIR/apps/$app/packaging/$app.desktop" "$TARGET:/tmp/$app.desktop.new"
-        cat "$DUOFIN_DIR/apps/$app/packaging/kwin-rules.ini" >> "$stage_kwin_rules"
-        echo "" >> "$stage_kwin_rules"
+        if [ -f "$DUOFIN_DIR/apps/$app/packaging/kwin-rules.ini" ]; then
+            cat "$DUOFIN_DIR/apps/$app/packaging/kwin-rules.ini" >> "$stage_kwin_rules"
+            echo "" >> "$stage_kwin_rules"
+        fi
         INSTALLED_APPS="$INSTALLED_APPS $app"
     fi
 done

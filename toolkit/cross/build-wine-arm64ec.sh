@@ -1,6 +1,14 @@
 #!/bin/bash
-# Reproducible DuoLinux cross-build script for upstream Wine 12.0 (ARM64EC + ARM64X + WOW64 i386)
-# with native Linux /dev/ntsync support and Cortex-A73 CNTVCT_EL0 QPC + fast NtYieldExecution patch.
+# Reproducible DuoLinux cross-build script for experimental upstream Wine 12.0 (ARM64EC + ARM64X + WOW64 i386)
+# with native Linux /dev/ntsync support and all 4 DuoLinux patches (01..04-*-wine12.patch):
+#   01: winewayland.drv DSI-1 transform fix + WINE_WAYLAND_RENDER_SCALE
+#   02: ntdll/wow64 HODLL/HODLL64 env overrides + wine.inf FEX-2612.1 defaults
+#   03: ARM64 CNTVCT_EL0 QPC fastpath + fast NtYieldExecution (0 getrusage)
+#   04: ARM64EC/AArch64 Cortex-A73 NEON + DC ZVA memcpy/memmove/memset in msvcrt/ucrtbase/ntdll
+#
+# NOTE: System Hangover Wine 11.16 (/usr/bin/wine, patches/wine/03-ntdll-arm64-cntvct-qpc-and-fast-yield.patch)
+#       remains the DuoLinux production default. Wine 12.0-rc2 is held opt-in pending upstream Wine 12.0 stable
+#       fixing a 4/4 Unity 2019.4 (UnityPlayer.dll+0x13F2200) NULL-write crash in FFVI Pixel Remaster.
 #
 # Target hardware: Retroid Pocket Duo Lite (SM6125, Cortex-A73/A53 ARMv8.0-A, Debian Trixie GLIBC 2.41).
 # Output: Isolated side-by-side relocatable tarball (/opt/wine-12.0/) that coexists safely with
@@ -8,10 +16,10 @@
 #
 # Usage:
 #   bash build-wine-arm64ec.sh [--ref wine-12.0-rc2] [--prefix /opt/wine-12.0] [--jobs 5]
-#                              [--work-dir /var/tmp/oss-wave2/work-wine-vkd3d]
-#                              [--out-dir /var/tmp/oss-wave2/wine-vkd3d]
+#                              [--work-dir /var/tmp/oss-wave3/work-wine12]
+#                              [--out-dir /var/tmp/oss-wave3/userspace]
 #                              [--llvm-mingw /root/fex2611_build/llvm-mingw]
-#                              [--patch /path/to/03-ntdll-arm64-cntvct-qpc-and-fast-yield.patch]
+#                              [--patch-dir patches/wine]
 #
 # Side-by-side FEX-2612.1 / Box64 DLL hookup on target device (after extracting tarball to /opt/):
 #   ln -sf /usr/lib/wine/aarch64-windows/libarm64ecfex.dll /opt/wine-12.0/lib/wine/aarch64-windows/
@@ -28,11 +36,11 @@ WINE_REF="${WINE_REF:-wine-12.0-rc2}"
 PREFIX="${WINE_PREFIX_DIR:-/opt/wine-12.0}"
 JOBS="${JOBS:-5}"
 TUNE_CPU="${WINE_TUNE_CPU:-cortex-a73}"
-WORK_DIR="${WORK_DIR:-/var/tmp/oss-wave2/work-wine-vkd3d}"
-OUT_DIR="${OUT_DIR:-/var/tmp/oss-wave2/wine-vkd3d}"
+WORK_DIR="${WORK_DIR:-/var/tmp/oss-wave3/work-wine12}"
+OUT_DIR="${OUT_DIR:-/var/tmp/oss-wave3/userspace}"
 LLVM_MINGW_DIR="${LLVM_MINGW_DIR:-}"
 BUILDER_IMAGE="${BUILDER_IMAGE:-wine12-duo-builder:trixie}"
-PATCH_03="${PATCH_03:-$REPO/patches/wine/03-ntdll-arm64-cntvct-qpc-and-fast-yield-wine12.patch}"
+PATCH_DIR="${PATCH_DIR:-$REPO/patches/wine}"
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -44,8 +52,9 @@ while [ $# -gt 0 ]; do
         --out-dir)       OUT_DIR="$2"; shift 2 ;;
         --llvm-mingw)    LLVM_MINGW_DIR="$2"; shift 2 ;;
         --builder-image) BUILDER_IMAGE="$2"; shift 2 ;;
-        --patch)         PATCH_03="$2"; shift 2 ;;
-        -h|--help)       sed -n '2,25p' "$0"; exit 0 ;;
+        --patch-dir)     PATCH_DIR="$2"; shift 2 ;;
+        --patch)         PATCH_DIR="$(dirname "$2")"; shift 2 ;;
+        -h|--help)       sed -n '2,31p' "$0"; exit 0 ;;
         *)               echo "ERROR: unknown argument: $1" >&2; exit 2 ;;
     esac
 done
@@ -109,10 +118,15 @@ if [ ! -d "$WINE_SRC/.git" ]; then
     git clone --depth 1 --branch "$WINE_REF" https://github.com/wine-mirror/wine.git "$WINE_SRC"
 fi
 
-if [ -f "$PATCH_03" ] && ! grep -q 'aarch64_cntvct_qpc' "$WINE_SRC/dlls/ntdll/unix/sync.c"; then
-    echo "=== Applying DuoLinux patch: $(basename "$PATCH_03") ==="
-    (cd "$WINE_SRC" && git apply "$PATCH_03")
-fi
+for p in "$PATCH_DIR"/0[1-4]-*-wine12.patch; do
+    [ -f "$p" ] || continue
+    if (cd "$WINE_SRC" && git apply --reverse --check "$p" >/dev/null 2>&1); then
+        echo "=== Already applied: $(basename "$p") ==="
+    else
+        echo "=== Applying DuoLinux patch: $(basename "$p") ==="
+        (cd "$WINE_SRC" && git apply "$p")
+    fi
+done
 
 mkdir -p "$WORK_DIR/build-wine-tools" "$WORK_DIR/build-wine-arm64ec"
 STAGE_DIR="$WORK_DIR/stage-wine-12.0"
@@ -175,9 +189,9 @@ docker run --rm \
             --with-sdl \
             CC=aarch64-linux-gnu-gcc \
             PKG_CONFIG=/usr/bin/aarch64-linux-gnu-pkg-config \
-            CFLAGS='-O2 -mcpu=${TUNE_CPU} -g0' \
-            arm64ec_CFLAGS='-O2 -mcpu=${TUNE_CPU} -g0' \
-            aarch64_CFLAGS='-O2 -mcpu=${TUNE_CPU} -g0' \
+            CFLAGS='-O3 -mcpu=${TUNE_CPU} -g0' \
+            arm64ec_CFLAGS='-O3 -mcpu=${TUNE_CPU} -g0' \
+            aarch64_CFLAGS='-O3 -mcpu=${TUNE_CPU} -g0' \
             i386_CFLAGS='-O2 -msse2 -g0'
         grep -q '#define HAVE_LINUX_NTSYNC_H 1' include/config.h || { echo 'FAIL: HAVE_LINUX_NTSYNC_H missing!' >&2; exit 1; }
         make -j${JOBS}

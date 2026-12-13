@@ -46,6 +46,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <sys/stat.h>
 
 namespace duoretroid {
 
@@ -1973,27 +1974,39 @@ std::unique_ptr<QDialog> RetroidDeckWindow::createRommSettingsDialog() {
     grid->addWidget(platDirEdit, 6, 2);
     grid->addWidget(platSetBtn, 6, 3);
 
+    auto *raWebdavChk = new QCheckBox(QStringLiteral("RetroArch Native WebDAV"), content);
+    raWebdavChk->setChecked(m_cfg.romm.retroArchWebdavSync);
+    raWebdavChk->setToolTip(QStringLiteral("Configures RetroArch v1.22.2 cloud_sync_driver=webdav to <Server URL>/api/sync/retroarch/ (requires local RomM account password for Basic Auth; rmm_* Bearer tokens are not accepted by RetroArch WebDAV)."));
+    auto *webdavPassEdit = new QLineEdit(RetroidLibrary::loadRommWebdavPassword(), content);
+    webdavPassEdit->setEchoMode(QLineEdit::PasswordEchoOnEdit);
+    webdavPassEdit->setPlaceholderText(QStringLiteral("RomM account password (Basic Auth, 0600)"));
+    webdavPassEdit->setFixedHeight(32);
+    grid->addWidget(raWebdavChk, 7, 0, 1, 2);
+    grid->addWidget(webdavPassEdit, 7, 2, 1, 2);
+
     auto *statusLbl = new QLabel(QStringLiteral("Ready"), content);
     statusLbl->setWordWrap(true);
     statusLbl->setStyleSheet(QStringLiteral("color: #67E8F9; font-size: 12px; font-weight: 600;"));
-    grid->addWidget(statusLbl, 7, 0, 1, 4);
-    grid->setRowStretch(8, 1);
+    grid->addWidget(statusLbl, 8, 0, 1, 4);
+    grid->setRowStretch(9, 1);
 
     scroll->setWidget(content);
     lay->addWidget(scroll, 1);
 
     auto applyDraftToClient = [this, enableChk, sslChk, urlEdit, fallbackEdit, tokenEdit, userEdit,
-                               syncModeCombo, periodicCombo, localOverrides]() {
+                               syncModeCombo, periodicCombo, localOverrides, raWebdavChk, webdavPassEdit]() {
         m_cfg.romm.enabled = enableChk->isChecked();
         m_cfg.romm.allowSelfSignedSsl = sslChk->isChecked();
         m_cfg.romm.serverUrl = RommClient::normalizeBaseUrl(urlEdit->text());
         m_cfg.romm.fallbackUrl = RommClient::normalizeBaseUrl(fallbackEdit->text());
         m_cfg.romm.username = userEdit->text().trimmed();
         m_cfg.romm.saveSyncMode = rommSaveSyncModeKey(static_cast<RommSaveSyncMode>(syncModeCombo->currentIndex()));
+        m_cfg.romm.retroArchWebdavSync = raWebdavChk->isChecked();
         static const int kMins[] = {0, 5, 10, 15};
         m_cfg.romm.periodicSyncMinutes = kMins[std::clamp(periodicCombo->currentIndex(), 0, 3)];
         m_cfg.romm.platformLocalDirOverrides = *localOverrides;
         RetroidLibrary::saveRommToken(tokenEdit->text().trimmed());
+        RetroidLibrary::saveRommWebdavPassword(webdavPassEdit->text());
         m_lib->setConfig(m_cfg);
         reconfigureRomm();
     };
@@ -3873,8 +3886,9 @@ QString RetroidDeckWindow::buildRetroArchAppendConfig(const QString &videoDriver
                                                       const QString &biosDir,
                                                       const QString &coreOptDir,
                                                       const QString &saveDir,
-                                                      const QString &stateDir) {
-    return QStringLiteral(
+                                                      const QString &stateDir,
+                                                      const RetroArchWebdavConfig &webdav) {
+    QString out = QStringLiteral(
         "config_save_on_exit = \"false\"\n"
         "libretro_info_path = \"/usr/share/libretro/info\"\n"
         "core_info_savestate_bypass = \"true\"\n"
@@ -3908,6 +3922,31 @@ QString RetroidDeckWindow::buildRetroArchAppendConfig(const QString &videoDriver
         .arg(videoDriver,
              rewindEnabled ? QStringLiteral("true") : QStringLiteral("false"),
              biosDir, coreOptDir, saveDir, stateDir);
+
+    auto sanitizeCfgVal = [](QString s) {
+        s.remove(QLatin1Char('\r'));
+        s.remove(QLatin1Char('\n'));
+        s.remove(QLatin1Char('"'));
+        return s.trimmed();
+    };
+    const QString wdUrl = sanitizeCfgVal(webdav.url);
+    const QString wdUser = sanitizeCfgVal(webdav.username);
+    const QString wdPass = sanitizeCfgVal(webdav.password);
+    if (webdav.enabled && !wdUrl.isEmpty() && !wdUser.isEmpty() && !wdPass.isEmpty()) {
+        out += QStringLiteral(
+            "cloud_sync_enable = \"true\"\n"
+            "cloud_sync_driver = \"webdav\"\n"
+            "cloud_sync_destructive = \"false\"\n"
+            "cloud_sync_sync_saves = \"true\"\n"
+            "cloud_sync_sync_configs = \"false\"\n"
+            "cloud_sync_sync_system = \"false\"\n"
+            "cloud_sync_sync_thumbs = \"false\"\n"
+            "webdav_url = \"%1\"\n"
+            "webdav_username = \"%2\"\n"
+            "webdav_password = \"%3\"\n")
+            .arg(wdUrl, wdUser, wdPass);
+    }
+    return out;
 }
 
 void RetroidDeckWindow::launchRetroArchVulkan(const QString &corePath, const RomEntry &rom, const SystemSpec &sys) {
@@ -3937,10 +3976,21 @@ void RetroidDeckWindow::launchRetroArchVulkan(const QString &corePath, const Rom
     if (cf.open(QIODevice::WriteOnly | QIODevice::Text)) {
         // Never enable per-frame RetroArch rewind on heavy 3D systems (12+ MB PS1/DC states cost +15% GPU & +40% CPU!)
         const bool raRewind = m_cfg.rewindEnabled && !isDemandingSystem(sys.id);
+        RetroArchWebdavConfig webdavCfg;
+        if (m_cfg.romm.enabled && m_cfg.romm.retroArchWebdavSync) {
+            const QString base = m_rommClient ? m_rommClient->activeBaseUrl() : m_cfg.romm.serverUrl;
+            webdavCfg.enabled = true;
+            webdavCfg.url = buildRommRetroArchWebdavUrl(base);
+            webdavCfg.username = m_cfg.romm.username;
+            webdavCfg.password = RetroidLibrary::loadRommWebdavPassword();
+        }
         const QString cfgText = buildRetroArchAppendConfig(
-            videoDriver, raRewind, RetroidLibrary::biosDir(), raCoreOptDir, saveDir, stateDir);
+            videoDriver, raRewind, RetroidLibrary::biosDir(), raCoreOptDir, saveDir, stateDir, webdavCfg);
         cf.write(cfgText.toUtf8());
-        cf.commit();
+        if (cf.commit() && webdavCfg.enabled && !webdavCfg.password.isEmpty()) {
+            QFile::setPermissions(raCfgPath, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+            ::chmod(QFile::encodeName(raCfgPath).constData(), 0600);
+        }
     }
 
     m_activeRomId = rom.id;

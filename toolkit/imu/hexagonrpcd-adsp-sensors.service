@@ -1,0 +1,18 @@
+[Unit]
+Description=HexagonRPC FastRPC Daemon for SM6125 ADSP SensorsPD (QMI8658 IMU)
+Documentation=https://github.com/linux-msm/hexagonrpc
+After=local-fs.target
+Before=duo-imu-bridge.service
+Conflicts=suspend.target
+Before=suspend.target
+ConditionPathExists=/dev/fastrpc-adsp
+
+[Service]
+Type=simple
+ExecStartPre=/opt/duo-imu/bin/duo-hexagonfs-prepare.sh /opt/duo-imu/hexagonfs
+ExecStart=/opt/duo-imu/bin/hexagonrpcd -f /dev/fastrpc-adsp -d adsp -s -R /opt/duo-imu/hexagonfs
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

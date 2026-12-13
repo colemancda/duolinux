@@ -1,0 +1,13 @@
+# Upstream release lock for The Legend of Zelda: Majora's Mask (DuoRetroid Official Linux-ARM64 Recompiled Port)
+# Checked by duostack/apps/duoretroid/scripts/watch_upstream.sh
+
+port_slug=zelda64
+romm_id=0
+
+github_repo=Zelda64Recomp/Zelda64Recomp
+github_tag=v1.2.2
+github_asset=Zelda64Recompiled-v1.2.2-Linux-ARM64.zip
+github_asset_sha256=2e49b96aced578363065e1764ca96eaa5590cb6f7e80efd10e8ce1a08462b933
+github_asset_bytes=19228944
+arm64_asset_regex=Linux-ARM64.*\.(zip|tar\.gz|tar\.xz|AppImage)$
+renderer=RT64 (Vulkan)

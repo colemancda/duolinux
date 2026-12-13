@@ -1,0 +1,282 @@
+diff --git a/src/video_core/renderer_vulkan/vk_stream_buffer.cpp b/src/video_core/renderer_vulkan/vk_stream_buffer.cpp
+index 99daad6..89cdb72 100644
+--- a/src/video_core/renderer_vulkan/vk_stream_buffer.cpp
++++ b/src/video_core/renderer_vulkan/vk_stream_buffer.cpp
+@@ -7,6 +7,8 @@
+ // Refer to the license.txt file included.
+ 
+ #include <algorithm>
++#include <array>
++#include <cstdlib>
+ #include <limits>
+ #include "common/alignment.h"
+ #include "common/assert.h"
+@@ -62,12 +64,27 @@ u32 GetMemoryType(const vk::PhysicalDeviceMemoryProperties& properties, BufferTy
+         return *preferred_type;
+     }
+ 
+-    // If not found, try removing flags one by one
+-    constexpr std::array remove_flags = {
+-        vk::MemoryPropertyFlagBits::eDeviceLocal,
+-        vk::MemoryPropertyFlagBits::eHostCached,
+-        vk::MemoryPropertyFlagBits::eHostCoherent,
+-    };
++    // DuoLinux-Better (07): On non-coherent ARM UMA GPUs (Adreno 610 Turnip),
++    // MSM_BO_CACHED is HOST_VISIBLE | HOST_CACHED (non-coherent), whereas
++    // HOST_VISIBLE | HOST_COHERENT is uncached MSM_BO_WC (~77 MB/s CPU reads).
++    // For BufferType::Download, drop eHostCoherent BEFORE eHostCached so readbacks
++    // stay in cached RAM with explicit vkInvalidateMappedMemoryRanges in Commit().
++    static const bool duo_cached_staging = []() {
++        const char* e = std::getenv("DUO_AZAHAR_CACHED_STAGING");
++        return !(e && e[0] == '0');
++    }();
++    const std::array remove_flags =
++        (duo_cached_staging && type == BufferType::Download)
++            ? std::array{
++                  vk::MemoryPropertyFlagBits::eDeviceLocal,
++                  vk::MemoryPropertyFlagBits::eHostCoherent,
++                  vk::MemoryPropertyFlagBits::eHostCached,
++              }
++            : std::array{
++                  vk::MemoryPropertyFlagBits::eDeviceLocal,
++                  vk::MemoryPropertyFlagBits::eHostCached,
++                  vk::MemoryPropertyFlagBits::eHostCoherent,
++              };
+ 
+     for (auto remove_flag : remove_flags) {
+         if ((flags & remove_flag) == vk::MemoryPropertyFlags{}) {
+@@ -112,8 +129,10 @@ StreamBuffer::~StreamBuffer() {
+ }
+ 
+ std::tuple<u8*, u32, bool> StreamBuffer::Map(u32 size, u64 alignment) {
+-    if (!is_coherent && type == BufferType::Stream) {
+-        size = Common::AlignUp(size, instance.NonCoherentAtomSize());
++    if (!is_coherent) {
++        const u64 atom = std::max<u64>(1, instance.NonCoherentAtomSize());
++        alignment = std::max<u64>(alignment, atom);
++        size = static_cast<u32>(Common::AlignUp(static_cast<u64>(size), atom));
+     }
+ 
+     ASSERT(size <= stream_buffer_size);
+@@ -144,23 +163,27 @@ std::tuple<u8*, u32, bool> StreamBuffer::Map(u32 size, u64 alignment) {
+ }
+ 
+ void StreamBuffer::Commit(u32 size) {
+-    if (!is_coherent && type == BufferType::Stream) {
+-        size = Common::AlignUp(size, instance.NonCoherentAtomSize());
++    if (!is_coherent) {
++        const u64 atom = std::max<u64>(1, instance.NonCoherentAtomSize());
++        size = static_cast<u32>(Common::AlignUp(static_cast<u64>(size), atom));
+     }
+ 
+     ASSERT_MSG(size <= mapped_size, "Reserved size {} is too small compared to {}", mapped_size,
+                size);
+ 
+-    const vk::MappedMemoryRange range = {
+-        .memory = memory,
+-        .offset = offset,
+-        .size = size,
+-    };
+-
+-    if (!is_coherent && type == BufferType::Download) {
+-        device.invalidateMappedMemoryRanges(range);
+-    } else if (!is_coherent) {
+-        device.flushMappedMemoryRanges(range);
++    if (!is_coherent && size > 0) {
++        const vk::DeviceSize range_size =
++            (offset + size >= stream_buffer_size) ? VK_WHOLE_SIZE : static_cast<vk::DeviceSize>(size);
++        const vk::MappedMemoryRange range = {
++            .memory = memory,
++            .offset = offset,
++            .size = range_size,
++        };
++        if (type == BufferType::Download) {
++            device.invalidateMappedMemoryRanges(range);
++        } else {
++            device.flushMappedMemoryRanges(range);
++        }
+     }
+ 
+     offset += size;
+diff --git a/src/video_core/renderer_vulkan/vk_texture_runtime.cpp b/src/video_core/renderer_vulkan/vk_texture_runtime.cpp
+index de747c2..ed10d75 100644
+--- a/src/video_core/renderer_vulkan/vk_texture_runtime.cpp
++++ b/src/video_core/renderer_vulkan/vk_texture_runtime.cpp
+@@ -4,6 +4,11 @@
+ 
+ #include "video_core/renderer_vulkan/vk_texture_runtime.h"
+ 
++#include <algorithm>
++#include <array>
++#include <bit>
++#include <cstdlib>
++#include <cstring>
+ #include <limits>
+ #include <span>
+ #include <string>
+@@ -124,6 +129,57 @@ u32 UnpackDepthStencil(const VideoCore::StagingData& data, vk::Format dest) {
+     return depth_offset;
+ }
+ 
++u32 UnpackDepthStencilFromCached(const u8* src_cached, u8* dst_wc, u32 total_size,
++                                 vk::Format dest) {
++    // DuoLinux-Better (07): Read packed D24S8 from cached RAM scratch buffer and write
++    // depth + stencil planes to uncached WC staging in sequential write-only L1 chunks
++    // (0 uncached WC reads!).
++    const u32 depth_size = 4 * total_size / 5;
++    const u32 pixel_count = depth_size / 4;
++    constexpr u32 ChunkPixels = 1024;
++    thread_local std::array<u32, ChunkPixels> depth;
++    thread_local std::array<u8, ChunkPixels> stencil;
++
++    u8* const stencil_base = dst_wc + depth_size;
++    const auto unpack = [&](auto&& convert_chunk) {
++        for (u32 offset = 0; offset < pixel_count; offset += ChunkPixels) {
++            const u32 count = std::min(ChunkPixels, pixel_count - offset);
++            const u32 depth_bytes = count * sizeof(u32);
++            const std::size_t byte_off = static_cast<std::size_t>(offset) * sizeof(u32);
++            std::memcpy(depth.data(), src_cached + byte_off, depth_bytes);
++            convert_chunk(count);
++            std::memcpy(dst_wc + byte_off, depth.data(), depth_bytes);
++            std::memcpy(stencil_base + offset, stencil.data(), count);
++        }
++    };
++
++    switch (dest) {
++    case vk::Format::eD24UnormS8Uint:
++        unpack([&](u32 count) {
++            for (u32 i = 0; i < count; i++) {
++                stencil[i] = static_cast<u8>(depth[i] & 0xFF);
++                depth[i] >>= 8;
++            }
++        });
++        break;
++    case vk::Format::eD32SfloatS8Uint:
++        unpack([&](u32 count) {
++            for (u32 i = 0; i < count; i++) {
++                stencil[i] = static_cast<u8>(depth[i] & 0xFF);
++                const float d32 = (depth[i] >> 8) / 16777215.f;
++                depth[i] = std::bit_cast<u32>(d32);
++            }
++        });
++        break;
++    default:
++        LOG_ERROR(Render_Vulkan, "Unimplemented convertion for depth format {}",
++                  vk::to_string(dest));
++        UNREACHABLE();
++    }
++
++    return depth_size;
++}
++
+ void MakeInitBarriers(vk::ImageAspectFlags aspect, u32 num_images,
+                       std::span<const vk::Image> images,
+                       std::span<vk::ImageMemoryBarrier> out_barriers) {
+@@ -292,13 +348,35 @@ TextureRuntime::TextureRuntime(const Instance& instance, Scheduler& scheduler,
+                       vk::BufferUsageFlagBits::eTransferDst |
+                           vk::BufferUsageFlagBits::eStorageBuffer,
+                       DOWNLOAD_BUFFER_SIZE, BufferType::Download},
+-      num_swapchain_images{num_swapchain_images_} {}
++      num_swapchain_images{num_swapchain_images_} {
++    const char* e = std::getenv("DUO_AZAHAR_CACHED_STAGING");
++    duo_cached_staging = !(e && e[0] == '0');
++    LOG_INFO(Render_Vulkan,
++             "[DuoAzahar] Cached-RAM WC staging bounce={} (DUO_AZAHAR_CACHED_STAGING)",
++             duo_cached_staging ? "ON" : "OFF");
++}
+ 
+ TextureRuntime::~TextureRuntime() = default;
+ 
+ VideoCore::StagingData TextureRuntime::FindStaging(u32 size, bool upload) {
+     StreamBuffer& buffer = upload ? upload_buffer : download_buffer;
+     const auto [data, offset, invalidate] = buffer.Map(size, 16);
++    if (upload && duo_cached_staging && size > 0) {
++        if (duo_upload_scratch.size() < size) {
++            duo_upload_scratch.resize(size);
++        }
++        duo_pending_upload_wc = data;
++        duo_pending_upload_offset = offset;
++        duo_pending_upload_size = size;
++        return VideoCore::StagingData{
++            .size = size,
++            .offset = offset,
++            .mapped = std::span{duo_upload_scratch.data(), size},
++        };
++    }
++    if (upload) {
++        duo_pending_upload_wc = nullptr;
++    }
+     return VideoCore::StagingData{
+         .size = size,
+         .offset = offset,
+@@ -875,8 +953,20 @@ void Surface::Upload(const VideoCore::BufferTextureCopy& upload,
+         .src_image = Image(Type::Base),
+     };
+ 
++    // DuoLinux-Better (07): Flush cached-RAM DecodeTexture scratch buffer into WC staging in one
++    // sequential write-only burst (or direct cached->WC D24S8 unpack with zero WC reads).
++    u32 pre_unpacked_stencil_offset = 0;
++    if (u8* const wc_dst = runtime.TakePendingCachedUpload(staging); wc_dst != nullptr) {
++        if (params.aspect & vk::ImageAspectFlagBits::eStencil) {
++            pre_unpacked_stencil_offset = UnpackDepthStencilFromCached(
++                staging.mapped.data(), wc_dst, staging.size, traits.native);
++        } else {
++            std::memcpy(wc_dst, staging.mapped.data(), staging.size);
++        }
++    }
++
+     scheduler.Record([buffer = runtime.upload_buffer.Handle(), format = traits.native, params,
+-                      staging, upload](vk::CommandBuffer cmdbuf) {
++                      staging, upload, pre_unpacked_stencil_offset](vk::CommandBuffer cmdbuf) {
+         boost::container::static_vector<vk::BufferImageCopy, 2> buffer_image_copies;
+ 
+         const auto rect = upload.texture_rect;
+@@ -900,7 +990,9 @@ void Surface::Upload(const VideoCore::BufferTextureCopy& upload,
+             vk::BufferImageCopy& stencil_copy =
+                 buffer_image_copies.emplace_back(buffer_image_copies[0]);
+             stencil_copy = buffer_image_copies[0];
+-            stencil_copy.bufferOffset += UnpackDepthStencil(staging, format);
++            stencil_copy.bufferOffset += (pre_unpacked_stencil_offset != 0)
++                                             ? pre_unpacked_stencil_offset
++                                             : UnpackDepthStencil(staging, format);
+             stencil_copy.imageSubresource.aspectMask = vk::ImageAspectFlagBits::eStencil;
+         }
+ 
+diff --git a/src/video_core/renderer_vulkan/vk_texture_runtime.h b/src/video_core/renderer_vulkan/vk_texture_runtime.h
+index 8ce827e..aa53a80 100644
+--- a/src/video_core/renderer_vulkan/vk_texture_runtime.h
++++ b/src/video_core/renderer_vulkan/vk_texture_runtime.h
+@@ -161,6 +161,21 @@ public:
+     /// Returns true if the provided pixel format needs convertion
+     bool NeedsConversion(const Surface& surface) const;
+ 
++    /// DuoLinux-Better (07): Consumes pending cached-RAM upload bounce target if active.
++    [[nodiscard]] u8* TakePendingCachedUpload(const VideoCore::StagingData& staging) noexcept {
++        if (!duo_cached_staging || !duo_pending_upload_wc) {
++            return nullptr;
++        }
++        if (staging.offset == duo_pending_upload_offset &&
++            staging.size == duo_pending_upload_size &&
++            staging.mapped.data() == duo_upload_scratch.data()) {
++            u8* const wc = duo_pending_upload_wc;
++            duo_pending_upload_wc = nullptr;
++            return wc;
++        }
++        return nullptr;
++    }
++
+ private:
+     /// Clears a partial texture rect using a clear rectangle
+     void ClearTextureWithRenderpass(Surface& surface, const VideoCore::TextureClear& clear);
+@@ -173,6 +188,11 @@ private:
+     StreamBuffer upload_buffer;
+     StreamBuffer download_buffer;
+     u32 num_swapchain_images;
++    bool duo_cached_staging{true};
++    std::vector<u8> duo_upload_scratch;
++    u8* duo_pending_upload_wc{nullptr};
++    u32 duo_pending_upload_offset{0};
++    u32 duo_pending_upload_size{0};
+ };
+ 
+ class Surface : public VideoCore::SurfaceBase {

@@ -1116,7 +1116,7 @@
       "pct_of_target": 99.7,
       "status": "Locked",
       "date_tested": "2026-12-10",
-      "notes": "Matched fd48507 Azahar Phase B (FIX-0 sysmem + FP16 TEV + QSEED3 856x480 + DRS=0): Bal 59.81 avg / 59.98 med (PWM 41, 0.00% KWin BOTH screens) vs Max 59.85 avg / 59.82 med (1% low 30.97, SD 7.85 ms, PWM 71); 0 audio drops"
+      "notes": "Matched fd48507 Azahar Phase B (FIX-0 sysmem + FP16 TEV + QSEED3 856x480 + DRS=0): Bal 59.81 avg / 59.98 med (PWM 41, 0.00% KWin BOTH screens) vs Max 59.85 avg / 59.82 med (1% low 30.97, SD 7.85 ms, PWM 71); Wave 3 219d743+07 WC staging boosted Max 1%L +29.0% (24.80->31.99) & cut SD -61.0% (8.12->3.17 ms); 0 audio drops"
     },
     {
       "game": "Resident Evil Revelations",
@@ -1134,7 +1134,7 @@
       "pct_of_target": 100.0,
       "status": "Locked",
       "date_tested": "2026-12-10",
-      "notes": "Matched fd48507 Azahar Phase B (FIX-0 sysmem + FP16 TEV + QSEED3 856x480 + DRS=0): Bal 32.20 avg / 32.09 med (67.0% GPU, PWM 35) vs Max 34.27 avg / 37.21 med (+6.4% extra headroom, 71.2% GPU, PWM 73); 0.00% KWin BOTH screens, 0 audio drops"
+      "notes": "Matched fd48507 Azahar Phase B (FIX-0 sysmem + FP16 TEV + QSEED3 856x480 + DRS=0): Bal 32.20 avg / 32.09 med (67.0% GPU, PWM 35) vs Max 34.27 avg / 37.21 med (+6.4% extra headroom, 71.2% GPU, PWM 73); Wave 3 219d743+07 WC staging cut max spike -13.5..-15.6 ms; 0.00% KWin BOTH screens, 0 audio drops"
     },
     {
       "game": "Resident Evil Revelations",
@@ -1152,7 +1152,7 @@
       "pct_of_target": 63.6,
       "status": "Partial",
       "date_tested": "2026-12-10",
-      "notes": "Matched fd48507 Azahar Phase B locked 2x (DRS=0): Bal 19.08 avg / 20.81 med (80.7% GPU, PWM 30) vs Max 19.02 avg / 19.56 med (83.7% GPU, PWM 73); 0.00% KWin BOTH screens, 0 audio drops (1x recommended for locked 30 FPS)"
+      "notes": "Matched fd48507 Azahar Phase B locked 2x (DRS=0): Bal 19.08 avg / 20.81 med (80.7% GPU, PWM 30) vs Max 19.02 avg / 19.56 med (83.7% GPU, PWM 73); Wave 3 219d743+07 WC staging cut max spike -16.48 ms & lifted 1%L +4.7%; 0.00% KWin BOTH screens, 0 audio drops (1x recommended for locked 30 FPS)"
     },
     {
       "game": "The Legend of Zelda: The Wind Waker",

@@ -6,6 +6,11 @@
 */AppData/
 *.apk
 *.zip
+*.tar.gz
+*.tar.xz
+*.z64
+*.n64
+*.v64
 *.exe
 *.EXE
 *.dll

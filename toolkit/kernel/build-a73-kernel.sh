@@ -2,14 +2,17 @@
 # toolkit/kernel/build-a73-kernel.sh
 #
 # Reproducible local cross-builder for the custom lean SM6125 Cortex-A73/A53
-# Linux 7.2.11-nf-va48-a73 kernel on Retroid Pocket Duo Lite (Kryo 260 Gold
-# [0x51af8002, Cortex-A73] + Kryo 260 Silver [0x51af8014, Cortex-A53], ARMv8.0-A).
+# Linux 7.3.8-nf-va48-a73 (and legacy 7.2.11-nf-va48-a73-p3) kernel on Retroid
+# Pocket Duo Lite (Kryo 260 Gold [0x51af8002, Cortex-A73] + Kryo 260 Silver
+# [0x51af8014, Cortex-A53], ARMv8.0-A).
 #
-# Starts from the exact known-good 7.2.11-nf-va48 tree + .config (including
-# VA_BITS=48, 0096 gpu/drm/msm devfreq submit-boost, QCS_VIDEOCC_615=m,
-# QCS_GCC_615=m, ARM64_CONTPTE=y, ZRAM_MULTI_COMP=y, CPU_IDLE_GOV_TEO=y,
-# PREEMPT_DYNAMIC=y, NTSYNC=y, QCOM_ICC_BWMON=y, INTERCONNECT_QCOM_SM6125=y)
-# and applies surgical SM6125-specific optimizations:
+# Supports both active 7.3.8 (kernel/patches/7.3.8/, 123 patches including
+# QCOM_PD_MAPPER=y + QCOM_FASTRPC=y ADSP 9-axis IMU) and rollback 7.2.11
+# (kernel/patches/7.2.11/) via --series <7.3.8|7.2.11>. Starts from a base tree
+# + .config (including VA_BITS=48, gpu/drm/msm devfreq submit-boost,
+# QCS_VIDEOCC_615=m, QCS_GCC_615=m, ARM64_CONTPTE=y, ZRAM_MULTI_COMP=y,
+# CPU_IDLE_GOV_TEO=y, PREEMPT_DYNAMIC=y, NTSYNC=y, QCOM_ICC_BWMON=y,
+# INTERCONNECT_QCOM_SM6125=y) and applies surgical SM6125-specific tuning:
 #   1. Configurable timer tick (--hz 250|300|1000; default 250 — empirically
 #      avoids HZ=1000 x TEO cpuidle deep-C-state wakeup penalty & 4x tick thermal tax)
 #   2. LLVM=1 Clang ThinLTO + KCFLAGS="-mtune=cortex-a73"
@@ -25,6 +28,8 @@
 #
 # Usage:
 #   toolkit/kernel/build-a73-kernel.sh [options]
+#     --series   <7.3.8|7.2.11>              Default: 7.3.8 (patch dir: kernel/patches/<series>/)
+#     --apply-patches                        Apply repo kernel/patches/<series>/*.patch onto cloned src
 #     --compiler <clang-thinlto|clang|gcc>   Default: clang-thinlto
 #     --hz       <250|300|1000>              Default: 250
 #     --preempt  <full|lazy>                 Default: full (PREEMPT_DYNAMIC=y)
@@ -38,15 +43,18 @@
 #                                            or Stage-2 when paired with --autofdo-profile)
 #     --autofdo-profile PATH                 LLVM .afdo profile for CLANG_AUTOFDO_PROFILE=
 #     --tag STR                              Output subdir suffix (default: $COMPILER)
-#     --localversion STR                     Default: -nf-va48-a73-p3
-#     --work-dir PATH                        Default: /root/duo-build/kernel-a73
-#     --src-repo PATH                        Default: /root/build-7211-va48/linux
-#     --base-config PATH                     Default: /root/build-7211-va48/linux/.config
+#     --localversion STR                     Default: -nf-va48-a73 (7.3.8) or -nf-va48-a73-p3 (7.2.11)
+#     --work-dir PATH                        Default: /root/duo-build/kernel-a73-<series>
+#     --src-repo PATH                        Default: /root/build-738-va48/linux (7.3.8) or /root/build-7211-va48/linux (7.2.11)
+#     --base-config PATH                     Default: <src-repo>/.config
 #     --config-only                          Configure, diff, and validate only
 #     --clean                                Clean build output dir before building
 #     -j N                                   Parallel jobs (default: nproc)
 set -euo pipefail
 
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+KERNEL_SERIES="7.3.8"
+APPLY_PATCHES=0
 COMPILER="clang-thinlto"
 HZ_VAL="250"
 PREEMPT_DEFAULT="full"
@@ -55,20 +63,22 @@ LEAN_C3=0
 AUTOFDO=0
 AUTOFDO_PROFILE=""
 TAG=""
-LOCALVER="-nf-va48-a73-p3"
-WORK_DIR="/root/duo-build/kernel-a73"
-SRC_REPO="/root/build-7211-va48/linux"
-BASE_CONFIG="/root/build-7211-va48/linux/.config"
+LOCALVER=""
+WORK_DIR=""
+SRC_REPO=""
+BASE_CONFIG=""
 CONFIG_ONLY=0
 CLEAN=0
 JOBS="$(nproc)"
 
 usage() {
-    sed -n '2,47p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,52p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 while [ $# -gt 0 ]; do
     case "$1" in
+        --series)          KERNEL_SERIES="${2:?--series requires 7.3.8|7.2.11}"; shift 2 ;;
+        --apply-patches)   APPLY_PATCHES=1; shift ;;
         --compiler)        COMPILER="${2:?--compiler requires a value}"; shift 2 ;;
         --hz)              HZ_VAL="${2:?--hz requires 250|300|1000}"; shift 2 ;;
         --preempt)         PREEMPT_DEFAULT="${2:?--preempt requires full|lazy}"; shift 2 ;;
@@ -88,6 +98,25 @@ while [ $# -gt 0 ]; do
         *)                 echo "ERROR: Unknown option: $1" >&2; usage >&2; exit 2 ;;
     esac
 done
+
+case "$KERNEL_SERIES" in
+    7.3.8)
+        [ -n "$LOCALVER" ] || LOCALVER="-nf-va48-a73"
+        [ -n "$WORK_DIR" ] || WORK_DIR="/root/duo-build/kernel-a73-7.3.8"
+        [ -n "$SRC_REPO" ] || SRC_REPO="/root/build-738-va48/linux"
+        ;;
+    7.2.11)
+        [ -n "$LOCALVER" ] || LOCALVER="-nf-va48-a73-p3"
+        [ -n "$WORK_DIR" ] || WORK_DIR="/root/duo-build/kernel-a73"
+        [ -n "$SRC_REPO" ] || SRC_REPO="/root/build-7211-va48/linux"
+        ;;
+    *)
+        echo "ERROR: --series must be 7.3.8 or 7.2.11 (got: $KERNEL_SERIES)" >&2
+        exit 2
+        ;;
+esac
+[ -n "$BASE_CONFIG" ] || BASE_CONFIG="${SRC_REPO}/.config"
+PATCH_DIR="${REPO_ROOT}/kernel/patches/${KERNEL_SERIES}"
 
 case "$OPT_LEVEL" in
     O2|O3) ;;
@@ -133,6 +162,14 @@ mkdir -p "$WORK_DIR" "$OUT_DIR"
 if [ ! -d "$SRC_CLONE/.git" ]; then
     echo "==> Cloning $SRC_REPO -> $SRC_CLONE (local, read-only upstream)..."
     git clone --local "$SRC_REPO" "$SRC_CLONE"
+    if [ "$APPLY_PATCHES" = "1" ]; then
+        [ -d "$PATCH_DIR" ] || { echo "ERROR: Patch dir not found: $PATCH_DIR" >&2; exit 1; }
+        echo "==> Applying patch series from $PATCH_DIR..."
+        for p in "$PATCH_DIR"/[0-9]*.patch; do
+            [ -f "$p" ] || continue
+            git -C "$SRC_CLONE" apply "$p"
+        done
+    fi
 fi
 # Ensure clean source tree for out-of-tree O= builds (required by kbuild)
 if [ -f "$SRC_CLONE/.config" ] || [ -d "$SRC_CLONE/include/config" ]; then
@@ -205,6 +242,10 @@ $SC -d LOCALVERSION_AUTO
 
 # Ensure in-tree Venus video clock & GCC QCS615 modules are ALWAYS preserved
 $SC -m QCS_VIDEOCC_615 -m QCS_GCC_615
+# Ensure SM6125 PD mapper & ADSP FastRPC (9-axis QMI8658+QMC6308 IMU) are built-in on 7.3.8+
+if [ "$KERNEL_SERIES" = "7.3.8" ]; then
+    $SC -e QCOM_PD_MAPPER -e QCOM_FASTRPC
+fi
 
 # Timer tick rate
 $SC -d HZ_100 -d HZ_250 -d HZ_300 -d HZ_1000 -e "HZ_${HZ_VAL}" --set-val HZ "$HZ_VAL"
@@ -427,10 +468,15 @@ if [ "$AUTOFDO" = "1" ]; then
     assert_cfg "AUTOFDO_CLANG" "y"
 fi
 
+if [ "$KERNEL_SERIES" = "7.3.8" ]; then
+    assert_cfg "QCOM_PD_MAPPER" "y"
+    assert_cfg "QCOM_FASTRPC" "y"
+fi
+
 [ "$FAIL" = "0" ] || { echo "ERROR: $FAIL Kconfig assertion(s) failed!" >&2; exit 1; }
 
 KREL="$(make -s "${MAKE_ARGS[@]}" kernelrelease)"
-EXPECTED_KREL="7.2.11${LOCALVER}"
+EXPECTED_KREL="${KERNEL_SERIES}${LOCALVER}"
 echo "==> kernelrelease : $KREL"
 if [ "$KREL" != "$EXPECTED_KREL" ]; then
     echo "ERROR: Expected kernelrelease '$EXPECTED_KREL', got '$KREL'" >&2

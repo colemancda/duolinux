@@ -503,6 +503,30 @@ public:
                 return fail(QStringLiteral("RetroArch --appendconfig missing DSI-1 1200x675 swapchain, 59.812 Hz DRC, or sort_savefiles_enable=false fix"));
             }
             {
+                // Verify dynamic RetroArch v1.22.2 RomM WebDAV Cloud Sync wiring (zero hardcoded secrets)
+                RetroArchWebdavConfig wd;
+                wd.enabled = true;
+                wd.url = buildRommRetroArchWebdavUrl(QStringLiteral("https://romm.example.invalid:8081/"));
+                wd.username = QStringLiteral("player1");
+                wd.password = QStringLiteral("local-basic-pass");
+                const QString raWd = RetroidDeckWindow::buildRetroArchAppendConfig(
+                    QStringLiteral("vulkan"), false,
+                    QStringLiteral("/tmp/bios"), QStringLiteral("/tmp/cfg"),
+                    QStringLiteral("/tmp/saves"), QStringLiteral("/tmp/states"),
+                    wd);
+                if (wd.url != QLatin1String("https://romm.example.invalid:8081/api/sync/retroarch/") ||
+                    !raWd.contains(QLatin1String("cloud_sync_enable = \"true\"")) ||
+                    !raWd.contains(QLatin1String("cloud_sync_driver = \"webdav\"")) ||
+                    !raWd.contains(QLatin1String("cloud_sync_destructive = \"false\"")) ||
+                    !raWd.contains(QLatin1String("cloud_sync_sync_configs = \"false\"")) ||
+                    !raWd.contains(QLatin1String("cloud_sync_sync_saves = \"true\"")) ||
+                    !raWd.contains(QLatin1String("webdav_url = \"https://romm.example.invalid:8081/api/sync/retroarch/\"")) ||
+                    !raWd.contains(QLatin1String("webdav_username = \"player1\"")) ||
+                    !raWd.contains(QLatin1String("webdav_password = \"local-basic-pass\""))) {
+                    return fail(QStringLiteral("RetroArch --appendconfig dynamic RomM WebDAV wiring mismatch"));
+                }
+            }
+            {
                 RomEntry psxRom;
                 psxRom.systemId = QStringLiteral("psx");
                 psxRom.filePath = QStringLiteral("/tmp/vagrant.cue");
