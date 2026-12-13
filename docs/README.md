@@ -2,7 +2,7 @@
 
 Structured index of engineering docs, benchmarks, bring-up records, and kernel notes for **Retroid Pocket Duo Lite** (`SM6125`, Lean `K1` kernel **`7.3.8-nf-va48-a73`** `123` patches + live 9-axis `QMI8658`+`QMC6308` IMU, Clang IR PGO **`Mesa 26.3.2` `0001..0009`**, `Wine 11.16 Hangover` + `FEX-2612.1` `0001..0009` + `Box64 main` + `DXVK 2.7.1` `0001..0006` + **`vkd3d-proton v3.2 V2`** + `Dolphin 2609-374` + `Azahar 219d743+07` + `RetroArch v1.22.2` + `InputPlumber v0.86.0` + `duo-venus-env` + `libduo_sched.so` v2.4).
 
-- [**v0.2.0 Installation Guide**](INSTALL.md) · [**v0.2.0 Release Notes**](releases/v0.2.0.md) ([v0.1.0](releases/v0.1.0.md)) · [**Verified Game Compatibility Matrix**](GAME_COMPATIBILITY.md) · [**Community Game Submissions & Log Portal**](community/README.md) · [**DuoStack Architecture & App Guides**](../duostack/README.md) · [**Changelog**](../CHANGELOG.md)
+- [**v0.3.0 Installation Guide**](INSTALL.md) · [**v0.3.0 Release Notes**](releases/v0.3.0.md) ([v0.2.0](releases/v0.2.0.md) · [v0.1.0](releases/v0.1.0.md)) · [**Verified Game Compatibility Matrix**](GAME_COMPATIBILITY.md) · [**Community Game Submissions & Log Portal**](community/README.md) · [**DuoStack Architecture & App Guides**](../duostack/README.md) · [**Changelog**](../CHANGELOG.md)
 
 ---
 
