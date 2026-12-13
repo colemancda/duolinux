@@ -1,0 +1,41 @@
+From 32076442a9c94bd160a5bfb610a98217643300d9 Mon Sep 17 00:00:00 2001
+From: DuoLinux Builder <builder@duolinux.local>
+Date: Sat, 12 Dec 2026 18:57:26 -0700
+Subject: [PATCH 124/124] arm64: dts: qcom: sm6125-duo-lite: add ADSP FastRPC
+ node with verified 0x43/0x44 compute-cb
+
+---
+ .../dts/qcom/sm6125-retroid-pocket-duo-lite.dts | 17 +++++++++++++++++
+ 1 file changed, 17 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm6125-retroid-pocket-duo-lite.dts b/arch/arm64/boot/dts/qcom/sm6125-retroid-pocket-duo-lite.dts
+index 194dd3932..3969d0f09 100644
+--- a/arch/arm64/boot/dts/qcom/sm6125-retroid-pocket-duo-lite.dts
++++ b/arch/arm64/boot/dts/qcom/sm6125-retroid-pocket-duo-lite.dts
+@@ -1169,6 +1169,23 @@ q6routing: routing {
+ 					};
+ 				};
+ 			};
++
++			fastrpc {
++				compatible = "qcom,fastrpc";
++				qcom,glink-channels = "fastrpcglink-apps-dsp";
++				label = "adsp";
++				qcom,non-secure-domain;
++				#address-cells = <1>;
++				#size-cells = <0>;
++
++				compute-cb@3 {
++					compatible = "qcom,fastrpc-compute-cb";
++					reg = <3>;
++					iommus = <&apps_smmu 0x0043 0x0>,
++						 <&apps_smmu 0x0044 0x0>;
++					qcom,nsessions = <5>;
++				};
++			};
+ 		};
+ 	};
+ 
+-- 
+2.53.0
+

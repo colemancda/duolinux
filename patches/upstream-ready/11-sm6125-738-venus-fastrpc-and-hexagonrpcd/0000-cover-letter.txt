@@ -1,0 +1,30 @@
+[OWNER-SOB-REQUIRED] Add your real Signed-off-by before opening PRs/submissions on linux-msm/hexagonrpc, ROCKNIX, or linux-arm-msm
+
+Subject: [Bundle] SM6125 ADSP FastRPC DT node + hexagonrpcd QMI8658 persist sensor mappings (Live 9-Axis IMU)
+
+Targets:
+1. 0001-arm64-dts-qcom-sm6125-enable-adsp-fastrpc-and-compute-cb.patch
+   Target: linux-arm-msm / ROCKNIX SM6115
+   Adds fastrpc + compute-cb@3 (iommus <&apps_smmu 0x0043 0x0>, <&apps_smmu 0x0044 0x0>,
+   qcom,nsessions = <5>, qcom,non-secure-domain — verified from stock Android vendor_boot_a)
+   under &remoteproc_adsp, exposing /dev/fastrpc-adsp with 0 SMMU/ADSP faults on Linux 7.3.8.
+
+2. 0002-hexagonrpcd-map-SM6125-QMI8658-persist-sensor-files.patch
+   Target: https://github.com/linux-msm/hexagonrpc (rpcd_builder.c)
+   Maps /mnt/vendor/persist/sensors/{acc_gyro_regdata.txt,qmi8658_coid.txt,qmi8658_usid.txt}
+   and /persist/sensors/registry/{config,sns_reg_config,sns_reg_version} required by SM6125
+   adsp.mbn sns_qmi8658_hal.c.
+
+Live verified on Retroid Pocket Duo Lite (Linux 7.3.8-nf-va48-a73):
+- QMI8658 6-axis Accel (20.0 Hz, |a| = 9.68 m/s^2) + Gyro (20.0 Hz) + QMC6308 Mag (~10 Hz)
+  streaming cleanly via libssc v0.4.4 with 0 SMMU faults and 0.00 ctx/s idle (480 KiB RSS).
+
+Note for ROCKNIX SM6115 Linux 7.3.x rebase:
+- Also note our 7-line Linux 7.3 sm6125_res Venus fix folded into kernel/patches/7.3.8/0083
+  (.opp_pmdomain_num = 1, .cp_start/size/nonpixel_*, .dec/enc_nodename) which prevents
+  `failed to reset venus core (-110)` on Linux 7.3+.
+
+Submission checklist:
+- [ ] Add real Signed-off-by: Name <email>
+- [ ] Open PR on linux-msm/hexagonrpc for 0002
+- [ ] Coordinate 0001 + Venus 7.3 note with ROCKNIX SM6115 / linux-arm-msm

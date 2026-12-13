@@ -1,0 +1,21 @@
+[OWNER-SOB-REQUIRED] Add your real Signed-off-by / GitHub PR authorship before opening PR on https://github.com/doitsujin/dxvk
+
+Subject: [PR] util_env: dynamically size GetEnvironmentVariableW buffer to avoid 260-char truncation
+
+Target repository: https://github.com/doitsujin/dxvk (master)
+Verified still present in: DXVK v3.2.1 (src/util/util_env.cpp)
+
+Summary:
+src/util/util_env.cpp currently allocates a fixed MAX_PATH + 1 (260 WCHAR) buffer for
+GetEnvironmentVariableW() and returns an empty string whenever len >= MAX_PATH.
+Launchers passing rich DXVK_CONFIG strings (e.g., >260 characters across multiple
+d3d9/d3d11/dxgi options) silently lose their entire DXVK_CONFIG with no warning.
+
+Fix:
+Query the required buffer length dynamically (or resize when ret >= buf.size()) before
+converting to UTF-8. Tested live across both ARM64EC and x32 builds on DXVK v2.7.1 and v3.2.1.
+
+Submission checklist:
+- [ ] Rebase cleanly onto doitsujin/dxvk master
+- [ ] Verify Windows MinGW + Linux native builds
+- [ ] Add real Signed-off-by: Name <email> and open PR

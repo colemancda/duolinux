@@ -128,12 +128,12 @@ Every number below was measured in **real active gameplay or live hardware workl
 ## 🚀 Quick Start
 
 > [!NOTE]
-> **`v0.3.0` is built and tested exclusively on the Retroid Pocket Duo Lite (`SM6125`)** (not the standard Retroid Pocket Duo `Q-7790`). Android stays completely untouched via `openABL` microSD boot; the core OS and gaming pipelines are daily-drivable, while the 9 DuoStack apps continue to mature iteratively.
+> **`v0.2.0` is built and tested exclusively on the Retroid Pocket Duo Lite (`SM6125`)** (not the standard Retroid Pocket Duo `Q-7790`). Android stays completely untouched via `openABL` microSD boot; the core OS and gaming pipelines are daily-drivable, while the 9 DuoStack apps continue to mature iteratively.
 
-1. **Flash the microSD image:** Download and reassemble `duolinux-v0.3.0-duol-sd.img.xz` (`.partaa` + `.partab`) from the [**`v0.3.0` Release**](docs/releases/v0.3.0.md) and flash it to a 32 GB+ microSD card (`16 GB` minimum) following the step-by-step [**Install Guide**](docs/INSTALL.md) (includes one-time `openABL` backup & setup).
+1. **Flash the microSD image:** Download and reassemble `duolinux-v0.2.0-duol-sd.img.xz` (`.partaa` + `.partab`) from the [**`v0.2.0` Release**](docs/releases/v0.2.0.md) and flash it to a 32 GB+ microSD card (`16 GB` minimum) following the step-by-step [**Install Guide**](docs/INSTALL.md) (includes one-time `openABL` backup & setup).
 2. **Boot into DuoLinux:** Power off, hold **Volume Down** while powering on, choose **Linux → SD Card**, and press **Start**.
 3. **Sign in & connect:** Log in with user **`duo`** / password **`duo`** (change it right away with `passwd`), then open **DuoSetup** or **DuoLite Control** to connect your Wi-Fi and apps.
-4. **Update or build from source:** Pull the latest post-`v0.3.0` DuoStack apps and OS improvements anytime — see the [**Build Guide**](docs/BUILD.md) and [**DuoStack Build & Deploy**](duostack/README.md#cross-building-on-an-x86_64-host-recommended).
+4. **Update or build from source:** Pull the latest post-`v0.2.0` DuoStack apps and OS improvements anytime — see the [**Build Guide**](docs/BUILD.md) and [**DuoStack Build & Deploy**](duostack/README.md#cross-building-on-an-x86_64-host-recommended).
 
 ---
 
@@ -144,7 +144,7 @@ All hardware architecture, kernel patches, A/B benchmarks, and developer guides 
 - **DuoStack Apps & UI:** [DuoStack Overview & Build Guide](duostack/README.md) · [UI Design Language](duostack/shared/UI_LANGUAGE.md) · [DuoFin](duostack/src/README.md) · [DuoTube](duostack/apps/duotube/README.md) · [DuoBooks](duostack/apps/duobooks/README.md) · [DuoManga](duostack/apps/duomanga/README.md) · [DuoRead](duostack/apps/duoread/README.md) · [DuoSpot](duostack/apps/duospot/README.md) · [DuoRetroid](duostack/apps/duoretroid/README.md) · [DuoSteam](duostack/apps/duosteam/README.md) · [DuoSetup](duostack/apps/duosetup/README.md)
 - **Compatibility, Benchmarks & Engineering Labs:** [**Game Compatibility Matrix**](docs/GAME_COMPATIBILITY.md) · [**Performance Scorecard**](docs/PERFORMANCE.md) · [**Hardware A/B Benchmarks (`docs/benchmarks/`)**](docs/benchmarks/README.md) · [**Steam DRM Matrix**](docs/benchmarks/unified_steam_real_drm_matrix.md) · [**3-Tier Gaming Philosophy**](docs/ARCHITECTURE_PHILOSOPHY.md) · [**Global Performance Lab**](docs/GLOBAL_PERFORMANCE_LAB.md) · [**CPU Architecture Lab**](docs/CPU_ARCHITECTURE_OPTIMIZATION_LAB.md)
 - **OS, Hardware & Docs Index:** [Documentation Index](docs/README.md) · [Hardware Map](docs/HARDWARE.md) · [Plasma 6 & Input](docs/PLASMA.md) · [Kernel Port](docs/KERNEL.md) · [Game Streaming](docs/GAMING.md)
-- **Roadmap, Install & Governance:** [Install Guide](docs/INSTALL.md) · [Image Build Guide](docs/BUILD.md) · [eMMC Dual-Boot](docs/EMMC.md) · [Boot Chain & openABL](docs/BOOT.md) · [**v0.3.0 Release**](docs/releases/v0.3.0.md) ([v0.2.0](docs/releases/v0.2.0.md) · [v0.1.0](docs/releases/v0.1.0.md)) · [Milestones](docs/MILESTONES.md) · [State Ledger](docs/STATE.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+- **Roadmap, Install & Governance:** [Install Guide](docs/INSTALL.md) · [Image Build Guide](docs/BUILD.md) · [eMMC Dual-Boot](docs/EMMC.md) · [Boot Chain & openABL](docs/BOOT.md) · [**v0.2.0 Release**](docs/releases/v0.2.0.md) ([v0.3.0 staged](docs/releases/v0.3.0.md) · [v0.1.0](docs/releases/v0.1.0.md)) · [Milestones](docs/MILESTONES.md) · [State Ledger](docs/STATE.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 ---
 

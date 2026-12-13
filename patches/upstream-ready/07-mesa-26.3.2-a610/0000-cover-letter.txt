@@ -1,0 +1,27 @@
+[OWNER-SOB-REQUIRED] Add your real Signed-off-by / GitLab MR authorship before opening MRs on https://gitlab.freedesktop.org/mesa/mesa
+
+Subject: [MR Bundle] freedreno/turnip/a610: unmap cached BO after sync + A610 CS wave quirk & LRZ
+
+Target repository: https://gitlab.freedesktop.org/mesa/mesa (main)
+Hardware verified: Qualcomm SM6125 / Adreno 610 @ 950 MHz (Retroid Pocket Duo Lite, Mesa 26.3.2-lto)
+
+Included patches (ordered by upstream readiness):
+1. 0001-turnip-a610-unmap-cached-bo-after-initial-sync.patch  [HIGHEST PRIORITY BUGFIX]
+   - Fixes missing tu_bo_unmap() in src/freedreno/vulkan/tu_knl_drm_msm.cc after initial cache
+     synchronization of MSM_BO_CACHED BOs. Without unmapping, 32-bit Wine processes using
+     VK_EXT_map_memory_placed exhaust low-4 GiB VA space and fail to map cached staging buffers.
+   - Zero visual or performance regressions; verified on 32-bit Steam/DXVK titles (0 GPU/SMMU faults).
+
+2. 0002-freedreno-a610-cs-wave-cntl-quirk.patch
+   - Enables fragment THREAD128 safely on Adreno 610 via cs_threadsize_via_ps_wave_cntl quirk.
+
+3. 0003-freedreno-a610-lrz-fast-clear-feedback-dir-tracking.patch
+   - Silicon-verified Adreno 610 LRZ fast-clear, LRZ feedback, and GPU LRZ direction tracking
+     (+2.0% to +4.9% in 3DMark Ice Storm with 0 GPU/SMMU faults, paired with upstream
+     QCTDD05884411_stencil_toggle in Mesa main).
+
+Submission checklist:
+- [ ] Rebase onto current mesa/main
+- [ ] Run Vulkan CTS / Piglit smoke on Adreno 610 if available
+- [ ] Add real Signed-off-by: Name <email>
+- [ ] Open separate MR for 0001 (pure bugfix) and combined MR for 0002+0003

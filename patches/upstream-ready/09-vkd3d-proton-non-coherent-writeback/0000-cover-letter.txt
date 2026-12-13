@@ -1,0 +1,28 @@
+[OWNER-SOB-REQUIRED] Add your real Signed-off-by / GitHub PR authorship before opening PR on https://github.com/HansKristian-Work/vkd3d-proton
+
+Subject: [PR] memory: support non-coherent HOST_CACHED WRITE_BACK/READBACK heaps on ARM UMA GPUs
+
+Target repository: https://github.com/HansKristian-Work/vkd3d-proton (master, post-v3.2)
+Hardware verified: Qualcomm SM6125 / Adreno 610 (Mesa 26.3.2 Turnip, non-coherent ARM UMA)
+
+Problem:
+Commit 928971615f fixed non-coherent readback corruption by requiring
+VK_MEMORY_PROPERTY_HOST_COHERENT_BIT on WRITE_BACK heaps, which forces non-coherent ARM UMA
+GPUs (like Adreno 610 / MSM_BO_CACHED) onto uncached write-combined memory (~230-510 MB/s).
+
+Solution:
+When no HOST_CACHED | HOST_COHERENT heap exists, select HOST_VISIBLE | HOST_CACHED and perform
+nonCoherentAtomSize-aligned vkInvalidateMappedMemoryRanges() on Map/read and
+vkFlushMappedMemoryRanges() on Unmap/write/fill (runtime toggleable via
+DUO_VKD3D_CACHED_WRITEBACK=1/0).
+
+Measured live on Adreno 610 (Balanced & Max Performance, ARM64EC + x32):
+- Coherency: 0/0/0 mismatches (100% bit-exact, curing v2.14.1 silent corruption)
+- ARM64EC readback: 4,326 / 2,791 MB/s vs 510 / 230 MB/s stock v3.2 (8.1-12.3x faster!)
+- x32 readback: 4,382-4,501 / 2,719-2,756 MB/s vs 395 / 338 MB/s stock v3.2 (8.1-11.4x faster!)
+- Total GPU+readback latency: -76% to -82.5% (29.38 -> 5.13 ms on 4 MiB; 111.74 -> 23.31 ms on 16 MiB)
+
+Submission checklist:
+- [ ] Rebase onto vkd3d-proton master
+- [ ] Optional: rename env var to VKD3D_CONFIG option per upstream style
+- [ ] Add real Signed-off-by: Name <email> and open PR

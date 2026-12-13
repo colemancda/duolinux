@@ -1,0 +1,267 @@
+From fbca6bd80b3b512dc64148477fac1ceb5bda3f70 Mon Sep 17 00:00:00 2001
+From: DuoLinux <duolinux@local>
+Date: Sat, 12 Dec 2026 18:52:41 -0700
+Subject: [PATCH] fix(udev,evdev): handle MoveSourceDevice & missing parent
+ fallback in hide-before-open (v0.86.0)
+
+---
+ src/input/manager.rs                  |  3 +-
+ src/input/source/evdev.rs             | 22 ++++++-
+ src/input/source/evdev/blocked.rs     |  2 +-
+ src/input/source/evdev/gamepad.rs     |  2 +-
+ src/input/source/evdev/keyboard.rs    |  2 +-
+ src/input/source/evdev/touchscreen.rs |  2 +-
+ src/udev/mod.rs                       | 84 +++++++++++++++++++++++++--
+ 7 files changed, 105 insertions(+), 12 deletions(-)
+
+diff --git a/src/input/manager.rs b/src/input/manager.rs
+index 464de47..80f46b1 100644
+--- a/src/input/manager.rs
++++ b/src/input/manager.rs
+@@ -1639,7 +1639,8 @@ impl Manager {
+         // The old source still holds the node, so the re-add cannot open it.
+         let syspath = PathBuf::from(device.syspath());
+         let devnode = device.devnode();
+-        let devnode_gone = !devnode.is_empty() && !PathBuf::from(&devnode).exists();
++        let resolved_devnode = crate::udev::resolve_source_devnode(&devnode);
++        let devnode_gone = !devnode.is_empty() && !PathBuf::from(&resolved_devnode).exists();
+         if syspath.exists() && !devnode_gone {
+             log::debug!(
+                 "Ignoring remove uevent for {dev_name} ({sys_name}): device is still present"
+diff --git a/src/input/source/evdev.rs b/src/input/source/evdev.rs
+index 2db1cad..8d1d7ab 100644
+--- a/src/input/source/evdev.rs
++++ b/src/input/source/evdev.rs
+@@ -201,6 +201,26 @@ pub fn get_dbus_path(handler: String) -> String {
+     format!("{}/{}", BUS_SOURCES_PREFIX, handler.clone())
+ }
+ 
++/// Open an evdev device node, transparently resolving `/dev/inputplumber/sources/<name>`
++/// when `HideFlag::MoveSourceDevice` (`HIDE_DEVICES_FROM_ROOT=1`) moved the node before
++/// the source driver opened it (retrying once on ENOENT to close any rename window).
++pub(crate) fn open_evdev_device(devnode: &str) -> std::io::Result<Device> {
++    let resolved = crate::udev::resolve_source_devnode(devnode);
++    match Device::open(&resolved) {
++        Ok(dev) => Ok(dev),
++        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
++            let retry = crate::udev::resolve_source_devnode(devnode);
++            if retry != resolved {
++                log::debug!("Retrying evdev open at moved source path: {retry}");
++                Device::open(&retry)
++            } else {
++                Err(e)
++            }
++        }
++        Err(e) => Err(e),
++    }
++}
++
+ /// Returns the evdev capabilities of the input device at the given path (e.g. /dev/input/event0)
+ pub fn get_capabilities(handler: &str) -> Result<HashMap<EventType, Vec<u16>>, Box<dyn Error>> {
+     if !handler.contains("input/event") {
+@@ -208,7 +228,7 @@ pub fn get_capabilities(handler: &str) -> Result<HashMap<EventType, Vec<u16>>, B
+     }
+     let path = handler;
+     log::debug!("Opening device at: {}", path);
+-    let device = Device::open(path)?;
++    let device = open_evdev_device(path)?;
+     let mut capabilities: HashMap<EventType, Vec<u16>> = HashMap::new();
+ 
+     // Loop through all support events
+diff --git a/src/input/source/evdev/blocked.rs b/src/input/source/evdev/blocked.rs
+index d5325fe..2d58875 100644
+--- a/src/input/source/evdev/blocked.rs
++++ b/src/input/source/evdev/blocked.rs
+@@ -21,7 +21,7 @@ impl BlockedEventDevice {
+     pub fn new(device_info: UdevDevice) -> Result<Self, Box<dyn Error + Send + Sync>> {
+         let path = device_info.devnode();
+         log::debug!("Opening device at: {}", path);
+-        let mut device = Device::open(path.clone())?;
++        let mut device = super::open_evdev_device(&path)?;
+         device.grab()?;
+         log::info!("Blocking input events from {path}");
+ 
+diff --git a/src/input/source/evdev/gamepad.rs b/src/input/source/evdev/gamepad.rs
+index caeefda..8292dbe 100644
+--- a/src/input/source/evdev/gamepad.rs
++++ b/src/input/source/evdev/gamepad.rs
+@@ -51,7 +51,7 @@ impl GamepadEventDevice {
+     ) -> Result<Self, Box<dyn Error + Send + Sync>> {
+         let path = device_info.devnode();
+         log::debug!("Opening device at: {}", path);
+-        let mut device = Device::open(path.clone())?;
++        let mut device = super::open_evdev_device(&path)?;
+         device.grab()?;
+ 
+         // Set the device to do non-blocking reads
+diff --git a/src/input/source/evdev/keyboard.rs b/src/input/source/evdev/keyboard.rs
+index abf9de5..1ddda13 100644
+--- a/src/input/source/evdev/keyboard.rs
++++ b/src/input/source/evdev/keyboard.rs
+@@ -34,7 +34,7 @@ impl KeyboardEventDevice {
+     ) -> Result<Self, Box<dyn Error + Send + Sync>> {
+         let path = device_info.devnode();
+         log::debug!("Opening device at: {}", path);
+-        let mut device = Device::open(path.clone())?;
++        let mut device = super::open_evdev_device(&path)?;
+ 
+         // Grab exclusive access to the device
+         let should_passthru = config.as_ref().and_then(|c| c.passthrough).unwrap_or(false);
+diff --git a/src/input/source/evdev/touchscreen.rs b/src/input/source/evdev/touchscreen.rs
+index ae8d8b5..0b4cf02 100644
+--- a/src/input/source/evdev/touchscreen.rs
++++ b/src/input/source/evdev/touchscreen.rs
+@@ -119,7 +119,7 @@ impl TouchscreenEventDevice {
+     ) -> Result<Self, Box<dyn Error + Send + Sync>> {
+         let path = device_info.devnode();
+         log::debug!("Opening device at: {}", path);
+-        let mut device = Device::open(path.clone())?;
++        let mut device = super::open_evdev_device(&path)?;
+         device.grab()?;
+ 
+         // Set the device to do non-blocking reads
+diff --git a/src/udev/mod.rs b/src/udev/mod.rs
+index f593b87..3933890 100644
+--- a/src/udev/mod.rs
++++ b/src/udev/mod.rs
+@@ -42,6 +42,22 @@ const HIDDEN_DIR: &str = "/dev/inputplumber/by-hidden";
+ /// Where a node is moved to when hiding it by permissions is not enough.
+ const SOURCES_DIR: &str = "/dev/inputplumber/sources";
+ 
++/// Resolve the live filesystem path for a source devnode, falling back to
++/// `/dev/inputplumber/sources/<name>` when `HideFlag::MoveSourceDevice`
++/// (`HIDE_DEVICES_FROM_ROOT=1`) moved the node before the source driver opened it.
++pub fn resolve_source_devnode(devnode: &str) -> String {
++    if devnode.is_empty() || Path::new(devnode).exists() {
++        return devnode.to_string();
++    }
++    if let Some(name) = Path::new(devnode).file_name().and_then(|n| n.to_str()) {
++        let moved = format!("{SOURCES_DIR}/{name}");
++        if Path::new(&moved).exists() {
++            return moved;
++        }
++    }
++    devnode.to_string()
++}
++
+ /// Where a node lives once it is no longer hidden.
+ fn restored_node_path(name: &str) -> String {
+     if name.starts_with("event") || name.starts_with("js") {
+@@ -139,11 +155,33 @@ pub enum HideFlag {
+ 
+ /// Hide the given input device from regular users.
+ pub async fn hide_device(path: &str, flags: &[HideFlag]) -> Result<(), Box<dyn Error>> {
++    // If MoveSourceDevice already moved this node into SOURCES_DIR (e.g. when a
++    // synthetic udev re-add arrives after reload_children), it is already hidden.
++    if !Path::new(path).exists() {
++        if let Some(name) = Path::new(path).file_name().and_then(|n| n.to_str()) {
++            let moved = format!("{SOURCES_DIR}/{name}");
++            if Path::new(&moved).exists() {
++                log::debug!("Device '{path}' is already hidden at '{moved}'; skipping re-hide");
++                return Ok(());
++            }
++        }
++    }
++
+     // Get the device to hide
+-    let device = get_device(path.to_string()).await?;
++    let device = match get_device(path.to_string()).await {
++        Ok(device) => device,
++        Err(e) => {
++            log::debug!("Skipping hide for '{path}': unable to query udev device ({e})");
++            return Ok(());
++        }
++    };
+     let name = device.name.clone();
+     let Some(parent) = device.get_parent() else {
+-        return Err("Unable to determine parent for device".into());
++        log::debug!(
++            "Skipping hide for '{path}' (syspath '{}'): unable to determine parent device",
++            device.path
++        );
++        return Ok(());
+     };
+     let subsystem = device.subsystem.clone();
+     let Some(match_rule) = device.get_match_rule() else {
+@@ -352,6 +390,17 @@ pub fn remove_hide_rules(name: &str) {
+ 
+ /// Unhide the given device
+ pub async fn unhide_device(path: String) -> Result<(), Box<dyn Error>> {
++    // If MoveSourceDevice moved the node into SOURCES_DIR, restore it before querying
++    // udevadm info on the original path so udev can re-evaluate rules on its parent.
++    let node_name = path.rsplit('/').next().unwrap_or_default().to_string();
++    if !node_name.is_empty() && !Path::new(&path).exists() {
++        let moved = format!("{SOURCES_DIR}/{node_name}");
++        if Path::new(&moved).exists() {
++            remove_hide_rules(&node_name);
++            restore_hidden_node(&node_name, Some(&path));
++        }
++    }
++
+     // A device with no node left cannot be restored. Its rules and record have to go too,
+     // or the next device using this name inherits them.
+     let device = match get_device(path.clone()).await {
+@@ -372,15 +421,18 @@ pub async fn unhide_device(path: String) -> Result<(), Box<dyn Error>> {
+         return Ok(());
+     };
+     let name = device.name.as_str();
+-    let Some(parent) = device.get_parent() else {
+-        return Err("Unable to determine parent for device".into());
+-    };
+ 
+     // Remove all created udev rules
+     remove_hide_rules(name);
+ 
+     restore_hidden_node(name, Some(&path));
+ 
++    let Some(parent) = device.get_parent() else {
++        log::debug!("Unhide for '{path}': unable to determine parent device; reloading rules only");
++        reload_rules().await?;
++        return Ok(());
++    };
++
+     // Retrigger the parent so udev evaluates the rules again now that they are gone.
+     reload_children(parent).await?;
+ 
+@@ -487,10 +539,22 @@ async fn reload_rules() -> Result<(), Box<dyn Error>> {
+ /// Returns device information for the given device path using udevadm.
+ pub async fn get_device(path: String) -> Result<Device, Box<dyn Error>> {
+     let mut device = Device::default();
++    let query_path = if path.starts_with("/devices/") {
++        format!("/sys{path}")
++    } else {
++        path.clone()
++    };
+     let output = Command::new("udevadm")
+-        .args(["info", path.as_str()])
++        .args(["info", query_path.as_str()])
+         .output()
+         .await?;
++    if !output.status.success() {
++        return Err(io::Error::new(
++            io::ErrorKind::NotFound,
++            format!("udevadm info failed for '{path}'"),
++        )
++        .into());
++    }
+     let output = String::from_utf8(output.stdout)?;
+ 
+     for line in output.split('\n') {
+@@ -570,6 +634,14 @@ pub async fn get_device(path: String) -> Result<Device, Box<dyn Error>> {
+         }
+     }
+ 
++    if device.path.is_empty() {
++        return Err(io::Error::new(
++            io::ErrorKind::NotFound,
++            format!("udevadm info returned empty syspath for '{path}'"),
++        )
++        .into());
++    }
++
+     Ok(device)
+ }
+ 
+-- 
+2.53.0
+

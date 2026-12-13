@@ -1,0 +1,25 @@
+[OWNER-SOB-REQUIRED] Add your real Signed-off-by / GitHub PR authorship before opening PR on https://github.com/ShadowBlip/InputPlumber
+
+Subject: [PR Bundle] zero-wakeup epoll idle polling (451 -> 0.00 ctx/s) + v0.86.0 HIDE_DEVICES_FROM_ROOT fix
+
+Target repository: https://github.com/ShadowBlip/InputPlumber (main, v0.86.0+)
+Hardware verified: Retroid Pocket Duo Lite (SM6125, serial rsinput + I2C aw86927)
+
+Included patches (cleanly split for two separate upstream PRs):
+PR 1 (v0.86.0 regression bugfix — HIGHEST PRIORITY):
+- 0005-hide-fallback-missing-parent.patch
+  Fixes v0.86.0 commit 11330041e4 when HIDE_DEVICES_FROM_ROOT=1 (MoveSourceDevice) moves
+  /dev/input/eventN to /dev/inputplumber/sources/ before EventDevice::new() opens devnode,
+  causing ENOENT and synthetic udevadm re-adds failing with "Unable to determine parent for
+  device" on serial/I2C evdev nodes. Verified 0 ERROR lines across cold start, restart, and
+  cold reboot.
+
+PR 2 (Handheld battery / idle-CPU optimization):
+- 0001-axis-to-wheel.patch (analog stick axis-to-mouse-wheel translation)
+- 0002..0004 (AsyncFd epoll + dynamic needs_poll(): cuts idle wakeups from 451.2 ctx/s to
+  0.00 ctx/s across all 8 threads on handhelds!)
+
+Submission checklist:
+- [ ] Open PR 1 for 0005 immediately (clean v0.86.0 regression fix)
+- [ ] Open PR 2 for 0001..0004 (idle-CPU & axis-to-wheel)
+- [ ] Run `cargo test` and add real Signed-off-by: Name <email>
