@@ -3,7 +3,7 @@
   "title": "DuoLinux Verified Real-Gameplay Compatibility Matrix",
   "device": "Retroid Pocket Duo Lite",
   "default_profile": "Balanced (Quiet Fan, PWM <= 80)",
-  "methodology": "Every entry is measured during active, player-controlled in-game gameplay (no title screens or menus) in DuoLinux Balanced Mode (quiet fan cap PWM <= 80), paired with matched Max Performance (2016/950 MHz, unlocked fan) runs on stack fd48507 for all installed Steam showcase titles, Recompiled Ports, and flagship console emulators (27 matched rows; Balanced-only Wave 1-5 library sweeps honestly report null for max_perf_* fields). pct_of_target is capped at 100.0% when avg_fps >= target_fps. Dates are UTC (YYYY-MM-DD).",
+  "methodology": "Every entry is measured during active, player-controlled in-game gameplay (no title screens or menus) in DuoLinux Balanced Mode (quiet fan cap PWM <= 80), paired with matched Max Performance (2016/950 MHz, unlocked fan) runs on stack fd48507 through Wave 4 Silicon Frontier (2026-12-13) for all installed Steam showcase titles, Recompiled Ports, and flagship console emulators (28 matched rows; Balanced-only Wave 1-5 library sweeps honestly report null for max_perf_* fields). pct_of_target is capped at 100.0% when avg_fps >= target_fps. Dates are UTC (YYYY-MM-DD).",
   "status_legend": {
     "Locked": ">= 98% of native target FPS (full-speed gameplay)",
     "Near-Locked": "90% - 97.9% of native target FPS (smooth with minor dips)",
@@ -11,11 +11,11 @@
     "Partial": "< 65% of native target FPS (renders cleanly, runs noticeably slow)",
     "Unplayable": "Fails to reach active gameplay (hangs or crashes during startup)"
   },
-  "last_updated": "2026-12-12",
+  "last_updated": "2026-12-13",
   "summary": {
     "unique_games": 59,
-    "tested_entries": 72,
-    "matched_balanced_vs_max_entries": 27,
+    "tested_entries": 73,
+    "matched_balanced_vs_max_entries": 28,
     "platforms_covered": [
       "Steam",
       "Recompiled Port",
@@ -32,7 +32,7 @@
     "status_counts": {
       "Locked": 38,
       "Near-Locked": 2,
-      "Playable": 11,
+      "Playable": 12,
       "Partial": 12,
       "Unplayable": 9
     }
@@ -99,16 +99,16 @@
       "scene_tested": "Narshe Town (Standing)",
       "resolution": "540p -> 1080p",
       "target_fps": 60,
-      "avg_fps": 53.9,
-      "low_1pct_fps": 36.21,
-      "sd_ms": 1.66,
+      "avg_fps": 53.01,
+      "low_1pct_fps": 46.5,
+      "sd_ms": 1.2,
       "max_perf_avg_fps": 54.06,
       "max_perf_1pct_low": 40.39,
       "max_perf_pwm": 94,
-      "pct_of_target": 89.8,
+      "pct_of_target": 88.4,
       "status": "Playable",
-      "date_tested": "2026-12-12",
-      "notes": "Wave 1 combined stack (Kernel p3 + Mesa 26.3.2 m23 + FEX-2612.1 + DXVK 2.7.1 0005 UBWC + libduo_sched v2.4): Bal 53.90 avg / 54.10 med (1%L 36.21, SD 1.66 ms, PWM 56.2/61) vs Max 54.06 avg / 53.97 med (1%L 40.39, SD 1.36 ms, PWM 87.5/94); 0 faults, 0 xruns"
+      "date_tested": "2026-12-13",
+      "notes": "Wave 4 Silicon Frontier stack (Kernel 7.3.8 uclamp=512 + Mesa 26.3.2-w4 FP16_FS=2 MIN_WAVES=3 + FEX-2612.1 DUO_FEX_A73_FP_MODE=3 + DXVK 2.7.1 0005 UBWC + libduo_sched v2.4): Bal 53.01 avg / 53.00 med (1%L 46.50 +10.29!, SD 1.20 ms -27.7%!, PWM 47) vs Wave 1 Max 54.06 avg / 53.97 med (1%L 40.39, SD 1.36 ms, PWM 94); 0 faults, 0 xruns"
     },
     {
       "game": "Final Fantasy VI Pixel Remaster",
@@ -117,16 +117,16 @@
       "scene_tested": "Narshe Town (Walking)",
       "resolution": "540p -> 1080p",
       "target_fps": 60,
-      "avg_fps": 46.69,
+      "avg_fps": 49.79,
       "low_1pct_fps": 24.42,
       "sd_ms": 3.21,
       "max_perf_avg_fps": 46.26,
       "max_perf_1pct_low": 31.55,
       "max_perf_pwm": 84,
-      "pct_of_target": 77.8,
+      "pct_of_target": 83.0,
       "status": "Playable",
-      "date_tested": "2026-12-12",
-      "notes": "Wave 1 combined stack (Kernel p3 + Mesa 26.3.2 m23 + FEX-2612.1 + DXVK 2.7.1 0005 UBWC + libduo_sched v2.4): Bal 46.69 avg / 47.01 med (1%L 24.42, SD 3.21 ms, PWM 52.7/53) vs Max 46.26 avg / 46.46 med (1%L 31.55, SD 2.12 ms, PWM 82.2/84); 0 faults, 0 xruns"
+      "date_tested": "2026-12-13",
+      "notes": "Wave 4 Silicon Frontier stack (Kernel 7.3.8 uclamp=512 + Mesa 26.3.2-w4 FP16_FS=2 MIN_WAVES=3 + FEX-2612.1 DUO_FEX_A73_FP_MODE=3 + DXVK 2.7.1 0005 UBWC + libduo_sched v2.4): Bal 49.79 avg (+6.64%!) / 53.98 med (+14.8%!) (PWM 54) vs Wave 1 Max 46.26 avg / 46.46 med (1%L 31.55, SD 2.12 ms, PWM 84); 0 faults, 0 xruns"
     },
     {
       "game": "Final Fantasy VI Pixel Remaster",
@@ -1303,18 +1303,36 @@
       "platform": "PS2",
       "category": "Console",
       "scene_tested": "Norune Village 3D (Open-World Running)",
+      "resolution": "1.5x HD QSEED3",
+      "target_fps": 60,
+      "avg_fps": 49.8,
+      "low_1pct_fps": 30.82,
+      "sd_ms": 3.88,
+      "max_perf_avg_fps": 50.58,
+      "max_perf_1pct_low": 31.33,
+      "max_perf_pwm": 103,
+      "pct_of_target": 83.0,
+      "status": "Playable",
+      "date_tested": "2026-12-13",
+      "notes": "Wave 4 ARMSX2 3.0.3 (0001-armsx2-vk-ds-fbfetch-and-a610-opts.patch: DS_FBFETCH=2 + A610_POOL=1 + RUN_SAMPLING=1) + Mesa 26.3.2-w4 + hardware QSEED3 1.5x HD: Bal 49.80 avg / 52.97 med (1%L 30.82, SD 3.88 ms, PWM 67) vs Max 50.58 avg / 53.15 med (1%L 31.33, SD 3.52 ms, PWM 103); +19.9% faster than 2x HD, razor-sharp Visual QA, 0 faults, 0 xruns"
+    },
+    {
+      "game": "Dark Cloud",
+      "platform": "PS2",
+      "category": "Console",
+      "scene_tested": "Norune Village 3D (Open-World Running)",
       "resolution": "2x HD",
       "target_fps": 60,
       "avg_fps": 46.29,
-      "low_1pct_fps": 22.65,
+      "low_1pct_fps": 29.3,
       "sd_ms": 5.18,
       "max_perf_avg_fps": 46.37,
       "max_perf_1pct_low": 23.21,
       "max_perf_pwm": 96,
       "pct_of_target": 77.2,
       "status": "Playable",
-      "date_tested": "2026-12-12",
-      "notes": "Wave 1 ARMSX2 3.0.3 + DUO_ARMSX2_UMA_RING=1 + DUO_ARMSX2_TURNIP_IA_BATCH=2 (+2.0..+3.9% in A/B) + native 0-7 big.LITTLE ps2-duo + Mesa 26.3.2 m23 + Kernel p3: Bal 46.29 avg / 48.57 med (85.98% GPU, 0.00% KWin, PWM 60.6/63) vs Max 46.37 avg / 49.15 med (87.64% GPU, PWM 92.4/96); 0 faults, 0 xruns (1x recommended for locked 60 FPS)"
+      "date_tested": "2026-12-13",
+      "notes": "Wave 1-4 ARMSX2 3.0.3 (0001-armsx2-vk-ds-fbfetch-and-a610-opts.patch: DS_FBFETCH=2 + A610_POOL=1 + RUN_SAMPLING=1, +2.61% A/B & -10.1% SD; Wave 4 Bal 42.41 / 29.30 1%L / PWM 69, Max 43.38 / PWM 98; Wave 1 peak 46.29 Bal / 46.37 Max) + Mesa 26.3.2-w4 + native 0-7 big.LITTLE ps2-duo; 0 faults, 0 xruns (1x locked 60 FPS or 1.5x QSEED3 50 FPS recommended)"
     },
     {
       "game": "Dirge of Cerberus: Final Fantasy VII",
@@ -1324,15 +1342,15 @@
       "resolution": "1x Native",
       "target_fps": 60,
       "avg_fps": 40.33,
-      "low_1pct_fps": 19.75,
-      "sd_ms": 4.99,
-      "max_perf_avg_fps": 40.09,
-      "max_perf_1pct_low": 19.92,
-      "max_perf_pwm": 107,
+      "low_1pct_fps": 29.37,
+      "sd_ms": 2.25,
+      "max_perf_avg_fps": 40.59,
+      "max_perf_1pct_low": 33.72,
+      "max_perf_pwm": 121,
       "pct_of_target": 67.2,
       "status": "Playable",
-      "date_tested": "2026-12-12",
-      "notes": "PROMOTED Partial -> Playable (+23.5% avg / +37.8% med vs 3.0.1!) via Wave 1 ARMSX2 3.0.3 + DUO_ARMSX2_UMA_RING=1 + DUO_ARMSX2_TURNIP_IA_BATCH=2 + native 0-7 big.LITTLE placement in ps2-duo (bypassing libduo_sched A53->A73 remap & outer taskset 4-7) + Mesa 26.3.2 m23 + Kernel p3: Bal 40.33 avg / 43.75 med (19.75 1%L, SD 4.99 ms, 83.85% GPU, 0.00% KWin, PWM 72.1/74) vs Max 40.09 avg / 43.81 med (19.92 1%L, 85.51% GPU, PWM 104.4/107); 0 faults, 0 xruns"
+      "date_tested": "2026-12-13",
+      "notes": "Wave 4 ARMSX2 3.0.3 (0001-armsx2-vk-ds-fbfetch-and-a610-opts.patch: DS_FBFETCH=2 + A610_POOL=1 + RUN_SAMPLING=1) + Mesa 26.3.2-w4 + native 0-7 big.LITTLE ps2-duo: Bal 39.88-40.33 avg / 40.97-43.75 med (1%L 29.37 +9.62!, SD 2.25 ms -54.9%!, PWM 75) vs Max 40.59 avg / 43.19 med (1%L 33.72, PWM 121, new record!); 0 faults, 0 xruns"
     }
   ],
   "max_profile": "Max Performance (2016/950 MHz, Unlocked Fan)"

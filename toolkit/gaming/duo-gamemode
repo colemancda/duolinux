@@ -97,7 +97,7 @@ if [ "$BOOST" -eq 1 ]; then
     case "${EFFECTIVE_PROFILE:-balanced}" in
         quiet)           UCLAMP_MIN=0 ;;
         performance|max) UCLAMP_MIN=512 ;;
-        *)               UCLAMP_MIN=384 ;;
+        *)               UCLAMP_MIN=512 ;;
     esac
 fi
 

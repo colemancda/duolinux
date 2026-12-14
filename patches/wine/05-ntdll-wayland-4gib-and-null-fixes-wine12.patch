@@ -1,0 +1,59 @@
+From: DuoLinux Project <duolinux@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 17:00:00 -0700
+Subject: [PATCH 5/5] ntdll/winewayland: fix 4 GiB pages_vprot boundary NULL derefs and client_rect NULL deref (Wine 12.0-rc2)
+
+Fixes three latent upstream Wine 12.0-rc2 bugs uncovered during Wave 4
+ARM64EC/Wayland root-cause analysis:
+
+1. dlls/ntdll/unix/virtual.c (set_page_vprot): guard the trailing memset()
+   with `idx < end && pages_vprot[idx >> pages_vprot_shift]` so a range
+   ending exactly on a 4 GiB `pages_vprot` directory boundary cannot index
+   an unallocated directory slot.
+2. dlls/ntdll/unix/virtual.c (grow_thread_stack): include `+ host_page_size`
+   in `alloc_pages_vprot()` so the newly faulted guard page is always backed
+   before `set_page_vprot( page, host_page_size, vprot )`.
+3. dlls/winewayland.drv/wayland_surface.c (wayland_surface_reconfigure_client):
+   guard `client->rect = *client_rect` with `if (client_rect)`, matching the
+   NULL check 19 lines above.
+
+Verified 10/10 crash-free launches on FINAL FANTASY VI Pixel Remaster
+(Unity 2019.4.26, -popupwindow, winewayland.drv, 1,645-1,711 MiB RSS,
+including a continuous 9m33s stress pass) on Retroid Pocket Duo Lite
+(SM6125 ARM64EC + FEX-2612.1 + DXVK 2.7.1).
+
+diff --git a/dlls/ntdll/unix/virtual.c b/dlls/ntdll/unix/virtual.c
+index 8faaac8b..d42014ea 100644
+--- a/dlls/ntdll/unix/virtual.c
++++ b/dlls/ntdll/unix/virtual.c
+@@ -958,7 +958,8 @@ static void set_page_vprot( const void *addr, size_t size, BYTE vprot )
+         memset( pages_vprot[idx >> pages_vprot_shift] + (idx & pages_vprot_mask), vprot, dir_size );
+         idx += dir_size;
+     }
+-    memset( pages_vprot[idx >> pages_vprot_shift] + (idx & pages_vprot_mask), vprot, end - idx );
++    if (idx < end && pages_vprot[idx >> pages_vprot_shift])
++        memset( pages_vprot[idx >> pages_vprot_shift] + (idx & pages_vprot_mask), vprot, end - idx );
+ #else
+     memset( pages_vprot + idx, vprot, end - idx );
+ #endif
+@@ -4519,7 +4520,7 @@ static NTSTATUS grow_thread_stack( struct thread_data *data, char *page, struct
+     NTSTATUS ret = 0;
+     BYTE vprot = VPROT_READ | VPROT_WRITE | VPROT_COMMITTED;
+ 
+-    alloc_pages_vprot( stack_info->start, page - stack_info->start );
++    alloc_pages_vprot( stack_info->start, (page - stack_info->start) + host_page_size );
+     if (page >= stack_info->start + host_page_size + stack_info->guaranteed)
+     {
+         set_page_vprot( page, host_page_size, vprot );
+diff --git a/dlls/winewayland.drv/wayland_surface.c b/dlls/winewayland.drv/wayland_surface.c
+index e95acd18..8b18a9c0 100644
+--- a/dlls/winewayland.drv/wayland_surface.c
++++ b/dlls/winewayland.drv/wayland_surface.c
+@@ -796,7 +796,7 @@ static void wayland_surface_reconfigure_client(struct wayland_surface *surface,
+     else /* We can't have a 0x0 destination, use 1x1 instead. */
+         wp_viewport_set_destination(client->wp_viewport, 1, 1);
+ 
+-    client->rect = *client_rect;
++    if (client_rect) client->rect = *client_rect;
+ }
+ 
+ /**********************************************************************

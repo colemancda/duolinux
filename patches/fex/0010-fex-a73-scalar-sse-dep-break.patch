@@ -1,0 +1,1229 @@
+diff --git a/FEXCore/Source/Interface/Core/JIT/ConversionOps.cpp b/FEXCore/Source/Interface/Core/JIT/ConversionOps.cpp
+index 9caf364..7cf75d2 100644
+--- a/FEXCore/Source/Interface/Core/JIT/ConversionOps.cpp
++++ b/FEXCore/Source/Interface/Core/JIT/ConversionOps.cpp
+@@ -76,6 +76,16 @@ DEF_OP(VInsGPR) {
+       splice<ARMEmitter::OpType::Destructive>(ARMEmitter::SubRegSize::i64Bit, Dst.Z(), PRED_TMP_16B, Dst.Z(), DestVector.Z());
+     }
+   } else {
++    if (A73FPMode >= 2 && !HostSupportsAFP && OpSize == IR::OpSize::i128Bit && DestIdx == 0 &&
++        (ElementSize == IR::OpSize::i32Bit || ElementSize == IR::OpSize::i64Bit) &&
++        CanDropUpperInsert(DestVector, ElementSize)) {
++      if (ElementSize == IR::OpSize::i32Bit) {
++        fmov(ARMEmitter::Size::i32Bit, Dst.S(), Src);
++      } else {
++        fmov(ARMEmitter::Size::i64Bit, Dst.D(), Src);
++      }
++      return;
++    }
+     // No need to move if Dst and DestVector alias one another.
+     if (Dst != DestVector) {
+       mov(Dst.Q(), DestVector.Q());
+diff --git a/FEXCore/Source/Interface/Core/JIT/JIT.cpp b/FEXCore/Source/Interface/Core/JIT/JIT.cpp
+index 65c0c2d..bf4234c 100644
+--- a/FEXCore/Source/Interface/Core/JIT/JIT.cpp
++++ b/FEXCore/Source/Interface/Core/JIT/JIT.cpp
+@@ -31,6 +31,8 @@ $end_info$
+ #include <FEXCore/Utils/LogManager.h>
+ #include <FEXCore/Utils/LongJump.h>
+ #include <FEXCore/Utils/Profiler.h>
++#include <algorithm>
++#include <cstdlib>
+ #include <FEXCore/Utils/Telemetry.h>
+ #include <FEXCore/Utils/TypeDefines.h>
+ #include <FEXCore/HLE/SyscallHandler.h>
+@@ -623,6 +625,779 @@ uint64_t Arm64JITCore::ExitFunctionLink(FEXCore::Core::CpuStateFrame* Frame, FEX
+ 
+ void Arm64JITCore::Op_NoOp(const IR::IROp_Header* IROp, IR::Ref Node) {}
+ 
++bool Arm64JITCore::CanDropUpperInsert(ARMEmitter::VRegister UpperReg, IR::OpSize ElementSize) const {
++  if (HostSupportsAFP || HostSupportsSVE256) {
++    return false;
++  }
++  if (ElementSize == IR::OpSize::i32Bit) {
++    if (A73FPMode >= 2 && VRegUpperZero[UpperReg.Idx()] >= UpperZeroState::ZeroAbove32) {
++      return true;
++    }
++    if (A73FPMode >= 3 && CurrentOpDeadUpper >= DeadUpperState::DeadAbove32) {
++      return true;
++    }
++    return false;
++  }
++  if (ElementSize == IR::OpSize::i64Bit) {
++    if (A73FPMode >= 2 && VRegUpperZero[UpperReg.Idx()] >= UpperZeroState::ZeroAbove64) {
++      return true;
++    }
++    if (A73FPMode >= 3 && CurrentOpDeadUpper >= DeadUpperState::DeadAbove64) {
++      return true;
++    }
++    return false;
++  }
++  return false;
++}
++
++ARMEmitter::VRegister Arm64JITCore::GetScalarTmp(bool AllowAltTmp) {
++  if (A73FPMode >= 3 && AllowAltTmp && !HostSupportsAFP && !HostSupportsSVE256) {
++    AltScalarTmpToggle = !AltScalarTmpToggle;
++    return AltScalarTmpToggle ? VTMP2 : VTMP1;
++  }
++  return VTMP1;
++}
++
++static bool IsSafeNonClobberingSideEffectOp(IR::IROps Op) {
++  switch (Op) {
++  case IR::OP_GUESTOPCODE:
++  case IR::OP_JUMP:
++  case IR::OP_CONDJUMP:
++  case IR::OP_LOADREGISTER:
++  case IR::OP_STOREREGISTER:
++  case IR::OP_LOADPF:
++  case IR::OP_STOREPF:
++  case IR::OP_LOADAF:
++  case IR::OP_STOREAF:
++  case IR::OP_LOADNZCV:
++  case IR::OP_STORENZCV:
++  case IR::OP_LOADDF:
++  case IR::OP_LOADCONTEXT:
++  case IR::OP_LOADCONTEXTPAIR:
++  case IR::OP_STORECONTEXT:
++  case IR::OP_STORECONTEXTPAIR:
++  case IR::OP_SPILLREGISTER:
++  case IR::OP_FILLREGISTER:
++  case IR::OP_LOADMEM:
++  case IR::OP_LOADMEMTSO:
++  case IR::OP_LOADMEMPAIR:
++  case IR::OP_STOREMEM:
++  case IR::OP_STOREMEMTSO:
++  case IR::OP_STOREMEMPAIR:
++  case IR::OP_STORESTACKMEM:
++  case IR::OP_PREFETCH:
++  case IR::OP_FENCE:
++  case IR::OP_FCMP:
++  case IR::OP_VFMINSCALARINSERT:
++  case IR::OP_VFMAXSCALARINSERT:
++    return true;
++  default:
++    return false;
++  }
++}
++
++static bool IsNonFaultingSideEffectOp(IR::IROps Op) {
++  switch (Op) {
++  case IR::OP_GUESTOPCODE:
++  case IR::OP_LOADREGISTER:
++  case IR::OP_STOREREGISTER:
++  case IR::OP_LOADPF:
++  case IR::OP_STOREPF:
++  case IR::OP_LOADAF:
++  case IR::OP_STOREAF:
++  case IR::OP_LOADNZCV:
++  case IR::OP_STORENZCV:
++  case IR::OP_LOADDF:
++  case IR::OP_LOADCONTEXT:
++  case IR::OP_LOADCONTEXTPAIR:
++  case IR::OP_STORECONTEXT:
++  case IR::OP_STORECONTEXTPAIR:
++  case IR::OP_SPILLREGISTER:
++  case IR::OP_FILLREGISTER:
++  case IR::OP_FCMP:
++  case IR::OP_VFMINSCALARINSERT:
++  case IR::OP_VFMAXSCALARINSERT:
++    return true;
++  default:
++    return false;
++  }
++}
++
++void Arm64JITCore::ComputeBlockDeadUpperLanes(IR::OrderedNode* BlockNode) {
++  BlockOpsScratch.clear();
++  for (auto [CodeNode, IROp] : IR->GetCode(BlockNode)) {
++    BlockOpsScratch.emplace_back(CodeNode, IROp);
++  }
++  const size_t Count = BlockOpsScratch.size();
++  BlockDeadUpper.assign(Count, DeadUpperState::None);
++  if (Count == 0) {
++    return;
++  }
++
++  constexpr uint8_t LiveDead = 0;
++  constexpr uint8_t Live32 = 1;
++  constexpr uint8_t Live64 = 2;
++  constexpr uint8_t Live128 = 3;
++
++  std::array<uint8_t, 32> LiveWidth {};
++  for (uint32_t r = 0; r < 32; ++r) {
++    LiveWidth[r] = (StaticFPRMask & (1u << r)) ? Live128 : LiveDead;
++  }
++
++  auto MarkAllStaticLive128 = [&]() {
++    for (uint32_t r = 0; r < 32; ++r) {
++      if (StaticFPRMask & (1u << r)) {
++        LiveWidth[r] = Live128;
++      }
++    }
++  };
++  auto MarkArg = [&](IR::OrderedNodeWrapper Arg, uint8_t Width) {
++    if (Arg.IsInvalid() || !Arg.IsImmediate()) {
++      return;
++    }
++    const auto Phys = IR::PhysicalRegister(Arg);
++    const auto RC = Phys.AsRegClass();
++    if (RC == IR::RegClass::FPR || RC == IR::RegClass::FPRFixed) {
++      const uint32_t Idx = GetVReg(Phys).Idx();
++      LiveWidth[Idx] = std::max(LiveWidth[Idx], Width);
++    }
++  };
++  auto WidthForElem = [](IR::OpSize Sz) -> uint8_t {
++    if (Sz <= IR::OpSize::i32Bit) return Live32;
++    if (Sz == IR::OpSize::i64Bit) return Live64;
++    return Live128;
++  };
++
++  for (size_t i = Count; i-- > 0;) {
++    const auto [CodeNode, IROp] = BlockOpsScratch[i];
++    const auto OpCode = IROp->Op;
++
++    if (IR::HasSideEffects(OpCode) && !IsNonFaultingSideEffectOp(OpCode)) {
++      if (IsSafeNonClobberingSideEffectOp(OpCode)) {
++        MarkAllStaticLive128();
++      } else {
++        LiveWidth.fill(Live128);
++      }
++    }
++
++    switch (OpCode) {
++    case IR::OP_GUESTOPCODE:
++      break;
++
++    case IR::OP_STOREREGISTER: {
++      const auto Reg = IR::PhysicalRegister(CodeNode);
++      if (Reg.AsRegClass() == IR::RegClass::FPRFixed) {
++        const auto* Op = IROp->C<IR::IROp_StoreRegister>();
++        const uint32_t DstIdx = GetVReg(Reg).Idx();
++        const uint8_t Needed = LiveWidth[DstIdx];
++        LiveWidth[DstIdx] = LiveDead;
++        MarkArg(Op->Value, Needed);
++      }
++      break;
++    }
++
++    case IR::OP_LOADREGISTER: {
++      const auto* Op = IROp->C<IR::IROp_LoadRegister>();
++      if (Op->Class == IR::RegClass::FPR) {
++        const uint32_t DstIdx = GetVReg(CodeNode).Idx();
++        const uint8_t Needed = LiveWidth[DstIdx];
++        LiveWidth[DstIdx] = LiveDead;
++        const uint32_t SrcIdx = StaticFPRegisters[Op->Reg].Idx();
++        LiveWidth[SrcIdx] = std::max(LiveWidth[SrcIdx], Needed);
++      }
++      break;
++    }
++
++    case IR::OP_VMOV: {
++      const auto* Op = IROp->C<IR::IROp_VMov>();
++      const uint32_t DstIdx = GetVReg(CodeNode).Idx();
++      const uint8_t Needed = LiveWidth[DstIdx];
++      LiveWidth[DstIdx] = LiveDead;
++      if (Needed != LiveDead) {
++        MarkArg(Op->Source, std::min(Needed, WidthForElem(IROp->Size)));
++      }
++      break;
++    }
++
++    case IR::OP_VFADDSCALARINSERT:
++    case IR::OP_VFSUBSCALARINSERT:
++    case IR::OP_VFMULSCALARINSERT:
++    case IR::OP_VFDIVSCALARINSERT:
++    case IR::OP_VFMINSCALARINSERT:
++    case IR::OP_VFMAXSCALARINSERT: {
++      const auto Elem = IROp->ElementSize;
++      const uint32_t DstIdx = GetVReg(CodeNode).Idx();
++      const uint8_t Needed = LiveWidth[DstIdx];
++      LiveWidth[DstIdx] = LiveDead;
++      bool Drop = false;
++      if (IROp->Size == IR::OpSize::i128Bit) {
++        if (Elem == IR::OpSize::i32Bit && Needed <= Live32) {
++          BlockDeadUpper[i] = DeadUpperState::DeadAbove32;
++          Drop = true;
++        } else if (Elem == IR::OpSize::i64Bit && Needed <= Live64) {
++          BlockDeadUpper[i] = DeadUpperState::DeadAbove64;
++          Drop = true;
++        }
++      }
++      const uint8_t ElemW = WidthForElem(Elem);
++      MarkArg(IROp->Args[0], Drop ? ElemW : Live128);
++      MarkArg(IROp->Args[1], ElemW);
++      break;
++    }
++
++    case IR::OP_VFCMPSCALARINSERT: {
++      const auto* Op = IROp->C<IR::IROp_VFCMPScalarInsert>();
++      const auto Elem = IROp->ElementSize;
++      const uint32_t DstIdx = GetVReg(CodeNode).Idx();
++      const uint8_t Needed = LiveWidth[DstIdx];
++      LiveWidth[DstIdx] = LiveDead;
++      bool Drop = false;
++      const bool AllowDirect = FEXCore::ToUnderlying(Op->Op) < 3;
++      if (AllowDirect && IROp->Size == IR::OpSize::i128Bit) {
++        if (Elem == IR::OpSize::i32Bit && Needed <= Live32) {
++          BlockDeadUpper[i] = DeadUpperState::DeadAbove32;
++          Drop = true;
++        } else if (Elem == IR::OpSize::i64Bit && Needed <= Live64) {
++          BlockDeadUpper[i] = DeadUpperState::DeadAbove64;
++          Drop = true;
++        }
++      }
++      const uint8_t ElemW = WidthForElem(Elem);
++      MarkArg(Op->Vector1, Drop ? ElemW : Live128);
++      MarkArg(Op->Vector2, ElemW);
++      break;
++    }
++
++    case IR::OP_VFSQRTSCALARINSERT:
++    case IR::OP_VFRSQRTSCALARINSERT:
++    case IR::OP_VFRECPSCALARINSERT:
++    case IR::OP_VFTOISCALARINSERT: {
++      const auto Elem = IROp->ElementSize;
++      const uint32_t DstIdx = GetVReg(CodeNode).Idx();
++      const uint8_t Needed = LiveWidth[DstIdx];
++      LiveWidth[DstIdx] = LiveDead;
++      bool Drop = false;
++      if (IROp->Size == IR::OpSize::i128Bit) {
++        if (Elem == IR::OpSize::i32Bit && Needed <= Live32) {
++          BlockDeadUpper[i] = DeadUpperState::DeadAbove32;
++          Drop = true;
++        } else if (Elem == IR::OpSize::i64Bit && Needed <= Live64) {
++          BlockDeadUpper[i] = DeadUpperState::DeadAbove64;
++          Drop = true;
++        }
++      }
++      if (!Drop) {
++        MarkArg(IROp->Args[0], Live128);
++      }
++      MarkArg(IROp->Args[1], WidthForElem(Elem));
++      break;
++    }
++
++    case IR::OP_VFTOFSCALARINSERT: {
++      const auto* Op = IROp->C<IR::IROp_VFToFScalarInsert>();
++      const auto Elem = IROp->ElementSize;
++      const uint32_t DstIdx = GetVReg(CodeNode).Idx();
++      const uint8_t Needed = LiveWidth[DstIdx];
++      LiveWidth[DstIdx] = LiveDead;
++      bool Drop = false;
++      if (IROp->Size == IR::OpSize::i128Bit) {
++        if (Elem == IR::OpSize::i32Bit && Needed <= Live32) {
++          BlockDeadUpper[i] = DeadUpperState::DeadAbove32;
++          Drop = true;
++        } else if (Elem == IR::OpSize::i64Bit && Needed <= Live64) {
++          BlockDeadUpper[i] = DeadUpperState::DeadAbove64;
++          Drop = true;
++        }
++      }
++      if (!Drop) {
++        MarkArg(Op->Vector1, Live128);
++      }
++      MarkArg(Op->Vector2, WidthForElem(Op->SrcElementSize));
++      break;
++    }
++
++    case IR::OP_VSTOFVECTORINSERT: {
++      const auto* Op = IROp->C<IR::IROp_VSToFVectorInsert>();
++      const auto Elem = IROp->ElementSize;
++      const uint32_t DstIdx = GetVReg(CodeNode).Idx();
++      const uint8_t Needed = LiveWidth[DstIdx];
++      LiveWidth[DstIdx] = LiveDead;
++      bool Drop = false;
++      if (!Op->HasTwoElements && IROp->Size == IR::OpSize::i128Bit) {
++        if (Elem == IR::OpSize::i32Bit && Needed <= Live32) {
++          BlockDeadUpper[i] = DeadUpperState::DeadAbove32;
++          Drop = true;
++        } else if (Elem == IR::OpSize::i64Bit && Needed <= Live64) {
++          BlockDeadUpper[i] = DeadUpperState::DeadAbove64;
++          Drop = true;
++        }
++      }
++      if (!Drop) {
++        MarkArg(Op->Vector1, Live128);
++      }
++      MarkArg(Op->Vector2, Op->HasTwoElements ? Live64 : WidthForElem(Op->SrcElementSize));
++      break;
++    }
++
++    case IR::OP_VSTOFGPRINSERT: {
++      const auto* Op = IROp->C<IR::IROp_VSToFGPRInsert>();
++      const auto Elem = IROp->ElementSize;
++      const uint32_t DstIdx = GetVReg(CodeNode).Idx();
++      const uint8_t Needed = LiveWidth[DstIdx];
++      LiveWidth[DstIdx] = LiveDead;
++      bool Drop = false;
++      if (IROp->Size == IR::OpSize::i128Bit) {
++        if (Elem == IR::OpSize::i32Bit && Needed <= Live32) {
++          BlockDeadUpper[i] = DeadUpperState::DeadAbove32;
++          Drop = true;
++        } else if (Elem == IR::OpSize::i64Bit && Needed <= Live64) {
++          BlockDeadUpper[i] = DeadUpperState::DeadAbove64;
++          Drop = true;
++        }
++      }
++      if (!Drop) {
++        MarkArg(Op->Vector, Live128);
++      }
++      break;
++    }
++
++    case IR::OP_VFMLASCALARINSERT:
++    case IR::OP_VFMLSSCALARINSERT:
++    case IR::OP_VFNMLASCALARINSERT:
++    case IR::OP_VFNMLSSCALARINSERT: {
++      const auto Elem = IROp->ElementSize;
++      const uint32_t DstIdx = GetVReg(CodeNode).Idx();
++      const uint8_t Needed = LiveWidth[DstIdx];
++      LiveWidth[DstIdx] = LiveDead;
++      bool Drop = false;
++      if (IROp->Size == IR::OpSize::i128Bit) {
++        if (Elem == IR::OpSize::i32Bit && Needed <= Live32) {
++          BlockDeadUpper[i] = DeadUpperState::DeadAbove32;
++          Drop = true;
++        } else if (Elem == IR::OpSize::i64Bit && Needed <= Live64) {
++          BlockDeadUpper[i] = DeadUpperState::DeadAbove64;
++          Drop = true;
++        }
++      }
++      if (!Drop) {
++        MarkArg(IROp->Args[0], Live128);
++      }
++      const uint8_t ElemW = WidthForElem(Elem);
++      MarkArg(IROp->Args[1], ElemW);
++      MarkArg(IROp->Args[2], ElemW);
++      MarkArg(IROp->Args[3], ElemW);
++      break;
++    }
++
++    case IR::OP_VINSELEMENT: {
++      const auto* Op = IROp->C<IR::IROp_VInsElement>();
++      const auto Elem = IROp->ElementSize;
++      const uint32_t DstIdx = GetVReg(CodeNode).Idx();
++      const uint8_t Needed = LiveWidth[DstIdx];
++      LiveWidth[DstIdx] = LiveDead;
++      bool Drop = false;
++      if (IROp->Size == IR::OpSize::i128Bit && Op->DestIdx == 0 && Op->SrcIdx == 0) {
++        if (Elem == IR::OpSize::i32Bit && Needed <= Live32) {
++          BlockDeadUpper[i] = DeadUpperState::DeadAbove32;
++          Drop = true;
++        } else if (Elem == IR::OpSize::i64Bit && Needed <= Live64) {
++          BlockDeadUpper[i] = DeadUpperState::DeadAbove64;
++          Drop = true;
++        }
++      }
++      if (Drop) {
++        MarkArg(Op->SrcVector, WidthForElem(Elem));
++      } else {
++        MarkArg(Op->DestVector, Live128);
++        MarkArg(Op->SrcVector, Op->SrcIdx == 0 ? WidthForElem(Elem) : Live128);
++      }
++      break;
++    }
++
++    case IR::OP_VINSGPR: {
++      const auto* Op = IROp->C<IR::IROp_VInsGPR>();
++      const auto Elem = IROp->ElementSize;
++      const uint32_t DstIdx = GetVReg(CodeNode).Idx();
++      const uint8_t Needed = LiveWidth[DstIdx];
++      LiveWidth[DstIdx] = LiveDead;
++      bool Drop = false;
++      if (IROp->Size == IR::OpSize::i128Bit && Op->DestIdx == 0) {
++        if (Elem == IR::OpSize::i32Bit && Needed <= Live32) {
++          BlockDeadUpper[i] = DeadUpperState::DeadAbove32;
++          Drop = true;
++        } else if (Elem == IR::OpSize::i64Bit && Needed <= Live64) {
++          BlockDeadUpper[i] = DeadUpperState::DeadAbove64;
++          Drop = true;
++        }
++      }
++      if (!Drop) {
++        MarkArg(Op->DestVector, Live128);
++      }
++      break;
++    }
++
++    case IR::OP_FCMP: {
++      const auto* Op = IROp->C<IR::IROp_FCmp>();
++      const uint8_t W = WidthForElem(Op->ElementSize);
++      MarkArg(Op->Scalar1, W);
++      MarkArg(Op->Scalar2, W);
++      break;
++    }
++
++    case IR::OP_FLOAT_TOGPR_S: {
++      const auto* Op = IROp->C<IR::IROp_Float_ToGPR_S>();
++      MarkArg(Op->Scalar, WidthForElem(Op->SrcElementSize));
++      break;
++    }
++
++    case IR::OP_FLOAT_TOGPR_ZS: {
++      const auto* Op = IROp->C<IR::IROp_Float_ToGPR_ZS>();
++      MarkArg(Op->Scalar, WidthForElem(Op->SrcElementSize));
++      break;
++    }
++
++    case IR::OP_FLOAT_FTOF: {
++      const auto* Op = IROp->C<IR::IROp_Float_FToF>();
++      LiveWidth[GetVReg(CodeNode).Idx()] = LiveDead;
++      MarkArg(Op->Scalar, WidthForElem(Op->SrcElementSize));
++      break;
++    }
++
++    case IR::OP_VEXTRACTTOGPR: {
++      const auto* Op = IROp->C<IR::IROp_VExtractToGPR>();
++      MarkArg(Op->Vector, Op->Index == 0 ? WidthForElem(IROp->ElementSize) : Live128);
++      break;
++    }
++
++    case IR::OP_NZCVSELECTV: {
++      const auto* Op = IROp->C<IR::IROp_NZCVSelectV>();
++      LiveWidth[GetVReg(CodeNode).Idx()] = LiveDead;
++      const uint8_t W = WidthForElem(IROp->Size);
++      MarkArg(Op->TrueVal, W);
++      MarkArg(Op->FalseVal, W);
++      break;
++    }
++
++    case IR::OP_STOREMEM:
++    case IR::OP_STOREMEMTSO: {
++      const auto* Op = IROp->C<IR::IROp_StoreMem>();
++      if (Op->Class == IR::RegClass::FPR) {
++        MarkArg(Op->Value, WidthForElem(IROp->Size));
++      }
++      break;
++    }
++
++    case IR::OP_STORECONTEXT: {
++      const auto* Op = IROp->C<IR::IROp_StoreContext>();
++      if (Op->Class == IR::RegClass::FPR) {
++        MarkArg(Op->Value, WidthForElem(IROp->Size));
++      }
++      break;
++    }
++
++    case IR::OP_LOADCONTEXTPAIR: {
++      const auto* Op = IROp->C<IR::IROp_LoadContextPair>();
++      if (Op->Class == IR::RegClass::FPR) {
++        LiveWidth[GetVReg(Op->OutValue1).Idx()] = LiveDead;
++        LiveWidth[GetVReg(Op->OutValue2).Idx()] = LiveDead;
++      }
++      break;
++    }
++
++    case IR::OP_LOADMEMPAIR: {
++      const auto* Op = IROp->C<IR::IROp_LoadMemPair>();
++      if (Op->Class == IR::RegClass::FPR) {
++        LiveWidth[GetVReg(Op->OutValue1).Idx()] = LiveDead;
++        LiveWidth[GetVReg(Op->OutValue2).Idx()] = LiveDead;
++      }
++      break;
++    }
++
++    default: {
++      if (IR::GetHasDest(OpCode)) {
++        const auto Phys = IR::PhysicalRegister(CodeNode);
++        if (!Phys.IsInvalid()) {
++          const auto RC = Phys.AsRegClass();
++          if (RC == IR::RegClass::FPR || RC == IR::RegClass::FPRFixed) {
++            LiveWidth[GetVReg(Phys).Idx()] = LiveDead;
++          }
++        }
++      }
++      const uint8_t NumArgs = IR::GetRAArgs(OpCode);
++      for (uint8_t s = 0; s < NumArgs; ++s) {
++        MarkArg(IROp->Args[s], Live128);
++      }
++      break;
++    }
++    }
++  }
++}
++
++void Arm64JITCore::UpdateVRegUpperZeroAfterOp(const IR::IROp_Header* IROp, IR::Ref CodeNode) {
++  const auto OpCode = IROp->Op;
++  auto ZeroStateForSize = [](IR::OpSize Sz) -> UpperZeroState {
++    if (Sz <= IR::OpSize::i32Bit) return UpperZeroState::ZeroAbove32;
++    if (Sz == IR::OpSize::i64Bit) return UpperZeroState::ZeroAbove64;
++    return UpperZeroState::Unknown;
++  };
++  auto PropagateInsert = [&](uint32_t DstIdx, uint32_t UpperIdx, IR::OpSize Elem, bool Dropped) {
++    const UpperZeroState UpperSt = VRegUpperZero[UpperIdx];
++    if (Dropped) {
++      VRegUpperZero[DstIdx] = (Elem == IR::OpSize::i32Bit) ? UpperZeroState::ZeroAbove32 : UpperZeroState::ZeroAbove64;
++    } else if (Elem == IR::OpSize::i32Bit) {
++      VRegUpperZero[DstIdx] = UpperSt;
++    } else if (Elem == IR::OpSize::i64Bit) {
++      VRegUpperZero[DstIdx] = (UpperSt >= UpperZeroState::ZeroAbove64) ? UpperZeroState::ZeroAbove64 : UpperZeroState::Unknown;
++    } else {
++      VRegUpperZero[DstIdx] = UpperZeroState::Unknown;
++    }
++  };
++
++  switch (OpCode) {
++  case IR::OP_GUESTOPCODE:
++  case IR::OP_FCMP:
++  case IR::OP_STOREMEM:
++  case IR::OP_STOREMEMTSO:
++  case IR::OP_STOREMEMPAIR:
++  case IR::OP_STORECONTEXT:
++  case IR::OP_STORECONTEXTPAIR:
++  case IR::OP_SPILLREGISTER:
++  case IR::OP_STORESTACKMEM:
++  case IR::OP_PREFETCH:
++  case IR::OP_FENCE:
++  case IR::OP_JUMP:
++  case IR::OP_CONDJUMP:
++  case IR::OP_LOADPF:
++  case IR::OP_STOREPF:
++  case IR::OP_LOADAF:
++  case IR::OP_STOREAF:
++  case IR::OP_LOADNZCV:
++  case IR::OP_STORENZCV:
++  case IR::OP_LOADDF:
++    return;
++
++  case IR::OP_LOADMEM:
++  case IR::OP_LOADMEMTSO: {
++    const auto* Op = IROp->C<IR::IROp_LoadMem>();
++    if (Op->Class == IR::RegClass::FPR) {
++      VRegUpperZero[GetVReg(CodeNode).Idx()] = ZeroStateForSize(IROp->Size);
++    }
++    return;
++  }
++
++  case IR::OP_LOADCONTEXT: {
++    const auto* Op = IROp->C<IR::IROp_LoadContext>();
++    if (Op->Class == IR::RegClass::FPR) {
++      VRegUpperZero[GetVReg(CodeNode).Idx()] = ZeroStateForSize(IROp->Size);
++    }
++    return;
++  }
++
++  case IR::OP_FILLREGISTER: {
++    const auto* Op = IROp->C<IR::IROp_FillRegister>();
++    if (Op->Class == IR::RegClass::FPR) {
++      VRegUpperZero[GetVReg(CodeNode).Idx()] = ZeroStateForSize(IROp->Size);
++    }
++    return;
++  }
++
++  case IR::OP_LOADCONTEXTPAIR: {
++    const auto* Op = IROp->C<IR::IROp_LoadContextPair>();
++    if (Op->Class == IR::RegClass::FPR) {
++      const auto St = ZeroStateForSize(IROp->Size);
++      VRegUpperZero[GetVReg(Op->OutValue1).Idx()] = St;
++      VRegUpperZero[GetVReg(Op->OutValue2).Idx()] = St;
++    }
++    return;
++  }
++
++  case IR::OP_LOADMEMPAIR: {
++    const auto* Op = IROp->C<IR::IROp_LoadMemPair>();
++    if (Op->Class == IR::RegClass::FPR) {
++      const auto St = ZeroStateForSize(IROp->Size);
++      VRegUpperZero[GetVReg(Op->OutValue1).Idx()] = St;
++      VRegUpperZero[GetVReg(Op->OutValue2).Idx()] = St;
++    }
++    return;
++  }
++
++  case IR::OP_LOADREGISTER: {
++    const auto* Op = IROp->C<IR::IROp_LoadRegister>();
++    if (Op->Class == IR::RegClass::FPR) {
++      const auto SrcIdx = StaticFPRegisters[Op->Reg].Idx();
++      const auto DstIdx = GetVReg(CodeNode).Idx();
++      VRegUpperZero[DstIdx] = VRegUpperZero[SrcIdx];
++    }
++    return;
++  }
++
++  case IR::OP_STOREREGISTER: {
++    const auto Reg = IR::PhysicalRegister(CodeNode);
++    if (Reg.AsRegClass() == IR::RegClass::FPRFixed) {
++      const auto* Op = IROp->C<IR::IROp_StoreRegister>();
++      const auto SrcIdx = GetVReg(Op->Value).Idx();
++      const auto DstIdx = GetVReg(Reg).Idx();
++      VRegUpperZero[DstIdx] = VRegUpperZero[SrcIdx];
++    }
++    return;
++  }
++
++  case IR::OP_LOADNAMEDVECTORCONSTANT: {
++    const auto* Op = IROp->C<IR::IROp_LoadNamedVectorConstant>();
++    const auto DstIdx = GetVReg(CodeNode).Idx();
++    if (Op->Constant == FEXCore::IR::NamedVectorConstant::NAMED_VECTOR_ZERO) {
++      VRegUpperZero[DstIdx] = UpperZeroState::ZeroAbove32;
++    } else {
++      VRegUpperZero[DstIdx] = ZeroStateForSize(IROp->Size);
++    }
++    return;
++  }
++
++  case IR::OP_VECTORIMM: {
++    const auto* Op = IROp->C<IR::IROp_VectorImm>();
++    VRegUpperZero[GetVReg(CodeNode).Idx()] = (Op->Immediate == 0) ? UpperZeroState::ZeroAbove32 : UpperZeroState::Unknown;
++    return;
++  }
++
++  case IR::OP_VCASTFROMGPR: {
++    VRegUpperZero[GetVReg(CodeNode).Idx()] = ZeroStateForSize(IROp->ElementSize);
++    return;
++  }
++
++  case IR::OP_FLOAT_FROMGPR_S:
++  case IR::OP_FLOAT_FTOF:
++  case IR::OP_NZCVSELECTV: {
++    VRegUpperZero[GetVReg(CodeNode).Idx()] = ZeroStateForSize(IROp->Size);
++    return;
++  }
++
++  case IR::OP_VMOV: {
++    const auto* Op = IROp->C<IR::IROp_VMov>();
++    const auto DstIdx = GetVReg(CodeNode).Idx();
++    if (IROp->Size <= IR::OpSize::i64Bit) {
++      VRegUpperZero[DstIdx] = ZeroStateForSize(IROp->Size);
++    } else if (IROp->Size == IR::OpSize::i128Bit) {
++      VRegUpperZero[DstIdx] = VRegUpperZero[GetVReg(Op->Source).Idx()];
++    } else {
++      VRegUpperZero[DstIdx] = UpperZeroState::Unknown;
++    }
++    return;
++  }
++
++  case IR::OP_VFADD:
++  case IR::OP_VFSUB:
++  case IR::OP_VFMUL:
++  case IR::OP_VFDIV:
++  case IR::OP_VFSQRT:
++  case IR::OP_VFABS:
++  case IR::OP_VFMIN:
++  case IR::OP_VFMAX: {
++    const auto DstIdx = GetVReg(CodeNode).Idx();
++    if (IROp->ElementSize == IROp->Size) {
++      VRegUpperZero[DstIdx] = ZeroStateForSize(IROp->Size);
++    } else {
++      VRegUpperZero[DstIdx] = UpperZeroState::Unknown;
++    }
++    return;
++  }
++
++  case IR::OP_VFADDSCALARINSERT:
++  case IR::OP_VFSUBSCALARINSERT:
++  case IR::OP_VFMULSCALARINSERT:
++  case IR::OP_VFDIVSCALARINSERT:
++  case IR::OP_VFMINSCALARINSERT:
++  case IR::OP_VFMAXSCALARINSERT:
++  case IR::OP_VFSQRTSCALARINSERT:
++  case IR::OP_VFRSQRTSCALARINSERT:
++  case IR::OP_VFRECPSCALARINSERT:
++  case IR::OP_VFTOFSCALARINSERT:
++  case IR::OP_VFTOISCALARINSERT:
++  case IR::OP_VFMLASCALARINSERT:
++  case IR::OP_VFMLSSCALARINSERT:
++  case IR::OP_VFNMLASCALARINSERT:
++  case IR::OP_VFNMLSSCALARINSERT: {
++    const auto UpperReg = GetVReg(IROp->Args[0]);
++    const bool Dropped = (IROp->Size == IR::OpSize::i128Bit) && CanDropUpperInsert(UpperReg, IROp->ElementSize);
++    PropagateInsert(GetVReg(CodeNode).Idx(), UpperReg.Idx(), IROp->ElementSize, Dropped);
++    return;
++  }
++
++  case IR::OP_VFCMPSCALARINSERT: {
++    const auto* Op = IROp->C<IR::IROp_VFCMPScalarInsert>();
++    const auto UpperReg = GetVReg(Op->Vector1);
++    const bool AllowDirect = FEXCore::ToUnderlying(Op->Op) < 3;
++    const bool Dropped = AllowDirect && (IROp->Size == IR::OpSize::i128Bit) && CanDropUpperInsert(UpperReg, IROp->ElementSize);
++    PropagateInsert(GetVReg(CodeNode).Idx(), UpperReg.Idx(), IROp->ElementSize, Dropped);
++    return;
++  }
++
++  case IR::OP_VSTOFVECTORINSERT: {
++    const auto* Op = IROp->C<IR::IROp_VSToFVectorInsert>();
++    const auto UpperReg = GetVReg(Op->Vector1);
++    if (Op->HasTwoElements) {
++      PropagateInsert(GetVReg(CodeNode).Idx(), UpperReg.Idx(), IR::OpSize::i64Bit, false);
++    } else {
++      const bool Dropped = (IROp->Size == IR::OpSize::i128Bit) && CanDropUpperInsert(UpperReg, IROp->ElementSize);
++      PropagateInsert(GetVReg(CodeNode).Idx(), UpperReg.Idx(), IROp->ElementSize, Dropped);
++    }
++    return;
++  }
++
++  case IR::OP_VSTOFGPRINSERT: {
++    const auto* Op = IROp->C<IR::IROp_VSToFGPRInsert>();
++    const auto UpperReg = GetVReg(Op->Vector);
++    const bool Dropped = (IROp->Size == IR::OpSize::i128Bit) && CanDropUpperInsert(UpperReg, IROp->ElementSize);
++    PropagateInsert(GetVReg(CodeNode).Idx(), UpperReg.Idx(), IROp->ElementSize, Dropped);
++    return;
++  }
++
++  case IR::OP_VINSELEMENT: {
++    const auto* Op = IROp->C<IR::IROp_VInsElement>();
++    const auto DstIdx = GetVReg(CodeNode).Idx();
++    if (IROp->Size == IR::OpSize::i128Bit && Op->DestIdx == 0 &&
++        (IROp->ElementSize == IR::OpSize::i32Bit || IROp->ElementSize == IR::OpSize::i64Bit)) {
++      const auto UpperReg = GetVReg(Op->DestVector);
++      const bool Dropped = (Op->SrcIdx == 0) && CanDropUpperInsert(UpperReg, IROp->ElementSize);
++      PropagateInsert(DstIdx, UpperReg.Idx(), IROp->ElementSize, Dropped);
++    } else {
++      VRegUpperZero[DstIdx] = UpperZeroState::Unknown;
++    }
++    return;
++  }
++
++  case IR::OP_VINSGPR: {
++    const auto* Op = IROp->C<IR::IROp_VInsGPR>();
++    const auto DstIdx = GetVReg(CodeNode).Idx();
++    if (IROp->Size == IR::OpSize::i128Bit && Op->DestIdx == 0 &&
++        (IROp->ElementSize == IR::OpSize::i32Bit || IROp->ElementSize == IR::OpSize::i64Bit)) {
++      const auto UpperReg = GetVReg(Op->DestVector);
++      const bool Dropped = CanDropUpperInsert(UpperReg, IROp->ElementSize);
++      PropagateInsert(DstIdx, UpperReg.Idx(), IROp->ElementSize, Dropped);
++    } else {
++      VRegUpperZero[DstIdx] = UpperZeroState::Unknown;
++    }
++    return;
++  }
++
++  default: {
++    if (IR::HasSideEffects(OpCode) && !IsSafeNonClobberingSideEffectOp(OpCode)) {
++      ResetVRegUpperZero();
++      return;
++    }
++    if (IR::GetHasDest(OpCode)) {
++      const auto Phys = IR::PhysicalRegister(CodeNode);
++      if (!Phys.IsInvalid()) {
++        const auto RC = Phys.AsRegClass();
++        if (RC == IR::RegClass::FPR || RC == IR::RegClass::FPRFixed) {
++          VRegUpperZero[GetVReg(Phys).Idx()] = UpperZeroState::Unknown;
++        }
++      }
++    }
++    return;
++  }
++  }
++}
++
+ Arm64JITCore::Arm64JITCore(FEXCore::Context::ContextImpl* ctx, FEXCore::Core::InternalThreadState* Thread)
+   : CPUBackend(*ctx, Thread)
+   , Arm64Emitter(ctx)
+@@ -642,6 +1417,16 @@ Arm64JITCore::Arm64JITCore(FEXCore::Context::ContextImpl* ctx, FEXCore::Core::In
+   RAPass->AddRegisters(IR::RegClass::FPRFixed, StaticFPRegisters.size());
+   RAPass->SetNumPairRegs(PairRegisters);
+ 
++  if (const char* ModeEnv = std::getenv("DUO_FEX_A73_FP_MODE")) {
++    if (ModeEnv[0] >= '0' && ModeEnv[0] <= '3' && ModeEnv[1] == '\0') {
++      A73FPMode = static_cast<uint8_t>(ModeEnv[0] - '0');
++    }
++  }
++  StaticFPRMask = 0;
++  for (const auto& VReg : StaticFPRegisters) {
++    StaticFPRMask |= (1u << VReg.Idx());
++  }
++
+   {
+     // Set up pointers that the JIT needs to load
+ 
+@@ -991,8 +1776,17 @@ CPUBackend::CompiledCode Arm64JITCore::EmitJITCode(uint64_t Entry, uint64_t Size
+       BindOrRestart(Target);
+     }
+ 
+-    for (auto [CodeNode, IROp] : IR->GetCode(BlockNode)) {
+-      switch (IROp->Op) {
++    if (A73FPMode >= 2 && !HostSupportsAFP && !HostSupportsSVE256) {
++      ResetVRegUpperZero();
++      AltScalarTmpToggle = false;
++      CurrentOpDeadUpper = DeadUpperState::None;
++
++      if (A73FPMode >= 3) {
++        ComputeBlockDeadUpperLanes(BlockNode);
++        for (size_t i = 0; i < BlockOpsScratch.size(); ++i) {
++          const auto [CodeNode, IROp] = BlockOpsScratch[i];
++          CurrentOpDeadUpper = BlockDeadUpper[i];
++          switch (IROp->Op) {
+ #define REGISTER_OP(op, x) \
+   case FEXCore::IR::IROps::OP_##op: Op_##x(IROp, CodeNode); break
+ 
+@@ -1000,7 +1794,38 @@ CPUBackend::CompiledCode Arm64JITCore::EmitJITCode(uint64_t Entry, uint64_t Size
+ #include <FEXCore/IR/IRDefines_Dispatch.inc>
+ #undef REGISTER_OP
+ 
+-      default: Op_Unhandled(IROp, CodeNode); break;
++          default: Op_Unhandled(IROp, CodeNode); break;
++          }
++          UpdateVRegUpperZeroAfterOp(IROp, CodeNode);
++        }
++        CurrentOpDeadUpper = DeadUpperState::None;
++      } else {
++        for (auto [CodeNode, IROp] : IR->GetCode(BlockNode)) {
++          switch (IROp->Op) {
++#define REGISTER_OP(op, x) \
++  case FEXCore::IR::IROps::OP_##op: Op_##x(IROp, CodeNode); break
++
++#define IROP_DISPATCH_DISPATCH
++#include <FEXCore/IR/IRDefines_Dispatch.inc>
++#undef REGISTER_OP
++
++          default: Op_Unhandled(IROp, CodeNode); break;
++          }
++          UpdateVRegUpperZeroAfterOp(IROp, CodeNode);
++        }
++      }
++    } else {
++      for (auto [CodeNode, IROp] : IR->GetCode(BlockNode)) {
++        switch (IROp->Op) {
++#define REGISTER_OP(op, x) \
++  case FEXCore::IR::IROps::OP_##op: Op_##x(IROp, CodeNode); break
++
++#define IROP_DISPATCH_DISPATCH
++#include <FEXCore/IR/IRDefines_Dispatch.inc>
++#undef REGISTER_OP
++
++        default: Op_Unhandled(IROp, CodeNode); break;
++        }
+       }
+     }
+ 
+diff --git a/FEXCore/Source/Interface/Core/JIT/JITClass.h b/FEXCore/Source/Interface/Core/JIT/JITClass.h
+index 3dcf677..59ba661 100644
+--- a/FEXCore/Source/Interface/Core/JIT/JITClass.h
++++ b/FEXCore/Source/Interface/Core/JIT/JITClass.h
+@@ -70,6 +70,37 @@ private:
+   const bool HostSupportsRPRES {};
+   const bool HostSupportsAFP {};
+ 
++  // DuoLinux Cortex-A73 Scalar-SSE optimization mode (DUO_FEX_A73_FP_MODE=0|1|2|3):
++  //   0 = Wave 1 baseline
++  //   1 = Non-destructive 64-bit scalar insert/zip + single-insn 32-bit VMov FMOV
++  //   2 = Mode 1 + per-block forward upper-zero proof (eliminates INS/MOV/VTMP1)
++  //   3 = Mode 2 + intra-block backward dead-upper-lane liveness + VTMP1/VTMP2 rotation
++  enum class UpperZeroState : uint8_t {
++    Unknown = 0,
++    ZeroAbove64 = 1,
++    ZeroAbove32 = 2,
++  };
++  enum class DeadUpperState : uint8_t {
++    None = 0,
++    DeadAbove64 = 1,
++    DeadAbove32 = 2,
++  };
++  uint8_t A73FPMode {0};
++  uint32_t StaticFPRMask {0};
++  bool AltScalarTmpToggle {false};
++  DeadUpperState CurrentOpDeadUpper {DeadUpperState::None};
++  std::array<UpperZeroState, 32> VRegUpperZero {};
++  fextl::vector<std::pair<IR::Ref, const IR::IROp_Header*>> BlockOpsScratch;
++  fextl::vector<DeadUpperState> BlockDeadUpper;
++
++  void ResetVRegUpperZero() {
++    VRegUpperZero.fill(UpperZeroState::Unknown);
++  }
++  [[nodiscard]] bool CanDropUpperInsert(ARMEmitter::VRegister UpperReg, IR::OpSize ElementSize) const;
++  [[nodiscard]] ARMEmitter::VRegister GetScalarTmp(bool AllowAltTmp);
++  void ComputeBlockDeadUpperLanes(IR::OrderedNode* BlockNode);
++  void UpdateVRegUpperZeroAfterOp(const IR::IROp_Header* IROp, IR::Ref CodeNode);
++
+   bool HostSupportsSVE() const {
+     return HostSupportsSVE128 || HostSupportsSVE256;
+   }
+@@ -636,11 +667,13 @@ private:
+                             ARMEmitter::VRegister Addend);
+   using ScalarBinaryOpCaller = std::function<void(ARMEmitter::VRegister Dst, ARMEmitter::VRegister Src1, ARMEmitter::VRegister Src2)>;
+   void VFScalarOperation(IR::OpSize OpSize, IR::OpSize ElementSize, bool ZeroUpperBits, ScalarBinaryOpCaller ScalarEmit,
+-                         ARMEmitter::VRegister Dst, ARMEmitter::VRegister Vector1, ARMEmitter::VRegister Vector2);
++                         ARMEmitter::VRegister Dst, ARMEmitter::VRegister Vector1, ARMEmitter::VRegister Vector2,
++                         bool AllowDirectDst = true, bool AllowAltTmp = true);
+   using ScalarUnaryOpCaller = std::function<void(ARMEmitter::VRegister Dst, std::variant<ARMEmitter::VRegister, ARMEmitter::Register> SrcVar)>;
+   void VFScalarUnaryOperation(IR::OpSize OpSize, IR::OpSize ElementSize, bool ZeroUpperBits, ScalarUnaryOpCaller ScalarEmit,
+                               ARMEmitter::VRegister Dst, ARMEmitter::VRegister Vector1,
+-                              std::variant<ARMEmitter::VRegister, ARMEmitter::Register> Vector2);
++                              std::variant<ARMEmitter::VRegister, ARMEmitter::Register> Vector2,
++                              bool AllowDirectDst = true, bool AllowAltTmp = true);
+ 
+   void Emulate128BitGather(IR::OpSize Size, IR::OpSize ElementSize, ARMEmitter::VRegister Dst, ARMEmitter::VRegister IncomingDst,
+                            std::optional<ARMEmitter::Register> BaseAddr, ARMEmitter::VRegister VectorIndexLow,
+diff --git a/FEXCore/Source/Interface/Core/JIT/VectorOps.cpp b/FEXCore/Source/Interface/Core/JIT/VectorOps.cpp
+index a88beab..04022b7 100644
+--- a/FEXCore/Source/Interface/Core/JIT/VectorOps.cpp
++++ b/FEXCore/Source/Interface/Core/JIT/VectorOps.cpp
+@@ -273,6 +273,18 @@ void Arm64JITCore::VFScalarFMAOperation(IR::OpSize OpSize, IR::OpSize ElementSiz
+                                                        ElementSize == IR::OpSize::i32Bit ? ARMEmitter::SubRegSize::i32Bit :
+                                                                                            ARMEmitter::SubRegSize::i64Bit);
+ 
++  if (!HostSupportsAFP && (ElementSize == IR::OpSize::i32Bit || ElementSize == IR::OpSize::i64Bit)) {
++    if (A73FPMode >= 2 && CanDropUpperInsert(Upper, ElementSize)) {
++      ScalarEmit(Dst, Vector1, Vector2, Addend);
++      return;
++    }
++    if (A73FPMode >= 1 && ElementSize == IR::OpSize::i64Bit && Dst != Upper) {
++      ScalarEmit(Dst, Vector1, Vector2, Addend);
++      ins(SubRegSize.Vector, Dst.Q(), 1, Upper.Q(), 1);
++      return;
++    }
++  }
++
+   if (Dst != Upper) {
+     // If destination is not tied, move the upper bits to the destination first.
+     mov(Dst.Q(), Upper.Q());
+@@ -284,8 +296,9 @@ void Arm64JITCore::VFScalarFMAOperation(IR::OpSize OpSize, IR::OpSize ElementSiz
+     ScalarEmit(Dst, Vector1, Vector2, Addend);
+   } else {
+     // Host doesn't support AFP, need to emit in to a temporary then insert.
+-    ScalarEmit(VTMP1, Vector1, Vector2, Addend);
+-    ins(SubRegSize.Vector, Dst.Q(), 0, VTMP1.Q(), 0);
++    const auto Tmp = GetScalarTmp(true);
++    ScalarEmit(Tmp, Vector1, Vector2, Addend);
++    ins(SubRegSize.Vector, Dst.Q(), 0, Tmp.Q(), 0);
+   }
+ }
+ 
+@@ -294,7 +307,8 @@ void Arm64JITCore::VFScalarFMAOperation(IR::OpSize OpSize, IR::OpSize ElementSiz
+ // The result is stored into the destination. The untouched bits of the destination come from Vector1, unless it's a 256 vector
+ // and ZeroUpperBits is true, in which case the upper bits are zero.
+ void Arm64JITCore::VFScalarOperation(IR::OpSize OpSize, IR::OpSize ElementSize, bool ZeroUpperBits, ScalarBinaryOpCaller ScalarEmit,
+-                                     ARMEmitter::VRegister Dst, ARMEmitter::VRegister Vector1, ARMEmitter::VRegister Vector2) {
++                                     ARMEmitter::VRegister Dst, ARMEmitter::VRegister Vector1, ARMEmitter::VRegister Vector2,
++                                     bool AllowDirectDst, bool AllowAltTmp) {
+   const auto Is256Bit = OpSize == IR::OpSize::i256Bit;
+   LOGMAN_THROW_A_FMT(!Is256Bit || HostSupportsSVE256, "Need SVE256 support in order to use {} with 256-bit operation", __func__);
+   LOGMAN_THROW_A_FMT(Is256Bit || !ZeroUpperBits, "128-bit operation doesn't support ZeroUpperBits in {}", __func__);
+@@ -307,6 +321,19 @@ void Arm64JITCore::VFScalarOperation(IR::OpSize OpSize, IR::OpSize ElementSize,
+                                                        ElementSize == IR::OpSize::i32Bit ? ARMEmitter::SubRegSize::i32Bit :
+                                                                                            ARMEmitter::SubRegSize::i64Bit);
+ 
++  if (!HostSupportsAFP && !Is256Bit && AllowDirectDst &&
++      (ElementSize == IR::OpSize::i32Bit || ElementSize == IR::OpSize::i64Bit)) {
++    if (A73FPMode >= 2 && CanDropUpperInsert(Vector1, ElementSize)) {
++      ScalarEmit(Dst, Vector1, Vector2);
++      return;
++    }
++    if (A73FPMode >= 1 && ElementSize == IR::OpSize::i64Bit && Dst != Vector1) {
++      ScalarEmit(Dst, Vector1, Vector2);
++      ins(SubRegSize.Vector, Dst.Q(), 1, Vector1.Q(), 1);
++      return;
++    }
++  }
++
+   constexpr auto Predicate = ARMEmitter::PReg::p0;
+ 
+   if (Dst == Vector1) {
+@@ -321,12 +348,13 @@ void Arm64JITCore::VFScalarOperation(IR::OpSize OpSize, IR::OpSize ElementSize,
+     } else {
+       // If AFP is unsupported then the operation result goes in to a temporary.
+       // and then it gets inserted.
+-      ScalarEmit(VTMP1, Vector1, Vector2);
++      const auto Tmp = GetScalarTmp(AllowAltTmp);
++      ScalarEmit(Tmp, Vector1, Vector2);
+       if (!ZeroUpperBits && Is256Bit) {
+         ptrue(SubRegSize.Vector, Predicate, ARMEmitter::PredicatePattern::SVE_VL1);
+-        mov(SubRegSize.Vector, Dst.Z(), Predicate.Merging(), VTMP1.Z());
++        mov(SubRegSize.Vector, Dst.Z(), Predicate.Merging(), Tmp.Z());
+       } else {
+-        ins(SubRegSize.Vector, Dst.Q(), 0, VTMP1.Q(), 0);
++        ins(SubRegSize.Vector, Dst.Q(), 0, Tmp.Q(), 0);
+       }
+     }
+   } else if (Dst != Vector2) { // Dst different from both Vector1 and Vector2
+@@ -339,25 +367,26 @@ void Arm64JITCore::VFScalarOperation(IR::OpSize OpSize, IR::OpSize ElementSize,
+     if (HostSupportsAFP) {
+       ScalarEmit(Dst, Vector1, Vector2);
+     } else {
+-      ScalarEmit(VTMP1, Vector1, Vector2);
++      const auto Tmp = GetScalarTmp(AllowAltTmp);
++      ScalarEmit(Tmp, Vector1, Vector2);
+       if (!ZeroUpperBits && Is256Bit) {
+         ptrue(SubRegSize.Vector, Predicate, ARMEmitter::PredicatePattern::SVE_VL1);
+-        mov(SubRegSize.Vector, Dst.Z(), Predicate.Merging(), VTMP1.Z());
++        mov(SubRegSize.Vector, Dst.Z(), Predicate.Merging(), Tmp.Z());
+       } else {
+-        ins(SubRegSize.Vector, Dst.Q(), 0, VTMP1.Q(), 0);
++        ins(SubRegSize.Vector, Dst.Q(), 0, Tmp.Q(), 0);
+       }
+     }
+   } else { // Dst same as Vector2
+-
+-    ScalarEmit(VTMP1, Vector1, Vector2);
++    const auto Tmp = GetScalarTmp(AllowAltTmp);
++    ScalarEmit(Tmp, Vector1, Vector2);
+ 
+     if (!ZeroUpperBits && Is256Bit) {
+       mov(Dst.Z(), Vector1.Z());
+       ptrue(SubRegSize.Vector, Predicate, ARMEmitter::PredicatePattern::SVE_VL1);
+-      mov(SubRegSize.Vector, Dst.Z(), Predicate.Merging(), VTMP1.Z());
++      mov(SubRegSize.Vector, Dst.Z(), Predicate.Merging(), Tmp.Z());
+     } else {
+       mov(Dst.Q(), Vector1.Q());
+-      ins(SubRegSize.Vector, Dst.Q(), 0, VTMP1.Q(), 0);
++      ins(SubRegSize.Vector, Dst.Q(), 0, Tmp.Q(), 0);
+     }
+   }
+ }
+@@ -368,7 +397,8 @@ void Arm64JITCore::VFScalarOperation(IR::OpSize OpSize, IR::OpSize ElementSize,
+ // and ZeroUpperBits is true, in which case the upper bits are zero.
+ void Arm64JITCore::VFScalarUnaryOperation(IR::OpSize OpSize, IR::OpSize ElementSize, bool ZeroUpperBits, ScalarUnaryOpCaller ScalarEmit,
+                                           ARMEmitter::VRegister Dst, ARMEmitter::VRegister Vector1,
+-                                          std::variant<ARMEmitter::VRegister, ARMEmitter::Register> Vector2) {
++                                          std::variant<ARMEmitter::VRegister, ARMEmitter::Register> Vector2,
++                                          bool AllowDirectDst, bool AllowAltTmp) {
+   const auto Is256Bit = OpSize == IR::OpSize::i256Bit;
+   LOGMAN_THROW_A_FMT(!Is256Bit || HostSupportsSVE256, "Need SVE256 support in order to use {} with 256-bit operation", __func__);
+   LOGMAN_THROW_A_FMT(Is256Bit || !ZeroUpperBits, "128-bit operation doesn't support ZeroUpperBits in {}", __func__);
+@@ -379,6 +409,19 @@ void Arm64JITCore::VFScalarUnaryOperation(IR::OpSize OpSize, IR::OpSize ElementS
+                                                        ElementSize == IR::OpSize::i32Bit ? ARMEmitter::SubRegSize::i32Bit :
+                                                                                            ARMEmitter::SubRegSize::i64Bit);
+ 
++  if (!HostSupportsAFP && !Is256Bit && AllowDirectDst &&
++      (ElementSize == IR::OpSize::i32Bit || ElementSize == IR::OpSize::i64Bit)) {
++    if (A73FPMode >= 2 && CanDropUpperInsert(Vector1, ElementSize)) {
++      ScalarEmit(Dst, Vector2);
++      return;
++    }
++    if (A73FPMode >= 1 && ElementSize == IR::OpSize::i64Bit && Dst != Vector1) {
++      ScalarEmit(Dst, Vector2);
++      ins(SubRegSize.Vector, Dst.Q(), 1, Vector1.Q(), 1);
++      return;
++    }
++  }
++
+   constexpr auto Predicate = ARMEmitter::PReg::p0;
+   bool DstOverlapsVector2 = false;
+   if (const auto* Vector2Reg = std::get_if<ARMEmitter::VRegister>(&Vector2)) {
+@@ -397,12 +440,13 @@ void Arm64JITCore::VFScalarUnaryOperation(IR::OpSize OpSize, IR::OpSize ElementS
+     } else {
+       // If AFP is unsupported then the operation result goes in to a temporary.
+       // and then it gets inserted.
+-      ScalarEmit(VTMP1, Vector2);
++      const auto Tmp = GetScalarTmp(AllowAltTmp);
++      ScalarEmit(Tmp, Vector2);
+       if (!ZeroUpperBits && Is256Bit) {
+         ptrue(SubRegSize.Vector, Predicate, ARMEmitter::PredicatePattern::SVE_VL1);
+-        mov(SubRegSize.Vector, Dst.Z(), Predicate.Merging(), VTMP1.Z());
++        mov(SubRegSize.Vector, Dst.Z(), Predicate.Merging(), Tmp.Z());
+       } else {
+-        ins(SubRegSize.Vector, Dst.Q(), 0, VTMP1.Q(), 0);
++        ins(SubRegSize.Vector, Dst.Q(), 0, Tmp.Q(), 0);
+       }
+     }
+   } else if (!DstOverlapsVector2) {
+@@ -415,26 +459,28 @@ void Arm64JITCore::VFScalarUnaryOperation(IR::OpSize OpSize, IR::OpSize ElementS
+     if (HostSupportsAFP) {
+       ScalarEmit(Dst, Vector2);
+     } else {
+-      ScalarEmit(VTMP1, Vector2);
++      const auto Tmp = GetScalarTmp(AllowAltTmp);
++      ScalarEmit(Tmp, Vector2);
+       if (!ZeroUpperBits && Is256Bit) {
+         ptrue(SubRegSize.Vector, Predicate, ARMEmitter::PredicatePattern::SVE_VL1);
+-        mov(SubRegSize.Vector, Dst.Z(), Predicate.Merging(), VTMP1.Z());
++        mov(SubRegSize.Vector, Dst.Z(), Predicate.Merging(), Tmp.Z());
+       } else {
+-        ins(SubRegSize.Vector, Dst.Q(), 0, VTMP1.Q(), 0);
++        ins(SubRegSize.Vector, Dst.Q(), 0, Tmp.Q(), 0);
+       }
+     }
+   } else {
+     // Destination intersects Vector2, can't do anything optimal in this case.
+     // Do the scalar operation first and then move and insert.
+-    ScalarEmit(VTMP1, Vector2);
++    const auto Tmp = GetScalarTmp(AllowAltTmp);
++    ScalarEmit(Tmp, Vector2);
+ 
+     if (!ZeroUpperBits && Is256Bit) {
+       mov(Dst.Z(), Vector1.Z());
+       ptrue(SubRegSize.Vector, Predicate, ARMEmitter::PredicatePattern::SVE_VL1);
+-      mov(SubRegSize.Vector, Dst.Z(), Predicate.Merging(), VTMP1.Z());
++      mov(SubRegSize.Vector, Dst.Z(), Predicate.Merging(), Tmp.Z());
+     } else {
+       mov(Dst.Q(), Vector1.Q());
+-      ins(SubRegSize.Vector, Dst.Q(), 0, VTMP1.Q(), 0);
++      ins(SubRegSize.Vector, Dst.Q(), 0, Tmp.Q(), 0);
+     }
+   }
+ }
+@@ -546,7 +592,7 @@ DEF_OP(VFRSqrtScalarInsert) {
+   const auto Vector1 = GetVReg(Op->Vector1);
+   const auto Vector2 = GetVReg(Op->Vector2);
+ 
+-  VFScalarUnaryOperation(IROp->Size, ElementSize, Op->ZeroUpperBits, Handlers[HandlerIndex], Dst, Vector1, Vector2);
++  VFScalarUnaryOperation(IROp->Size, ElementSize, Op->ZeroUpperBits, Handlers[HandlerIndex], Dst, Vector1, Vector2, true, false);
+ }
+ 
+ DEF_OP(VFRecpScalarInsert) {
+@@ -583,7 +629,7 @@ DEF_OP(VFRecpScalarInsert) {
+   const auto Vector1 = GetVReg(Op->Vector1);
+   const auto Vector2 = GetVReg(Op->Vector2);
+ 
+-  VFScalarUnaryOperation(IROp->Size, ElementSize, Op->ZeroUpperBits, Handlers[HandlerIndex], Dst, Vector1, Vector2);
++  VFScalarUnaryOperation(IROp->Size, ElementSize, Op->ZeroUpperBits, Handlers[HandlerIndex], Dst, Vector1, Vector2, true, false);
+ }
+ 
+ DEF_OP(VFToFScalarInsert) {
+@@ -921,7 +967,9 @@ DEF_OP(VFCMPScalarInsert) {
+   const auto Vector1 = GetVReg(Op->Vector1);
+   const auto Vector2 = GetVReg(Op->Vector2);
+ 
+-  VFScalarOperation(IROp->Size, ElementSize, Op->ZeroUpperBits, Funcs[FEXCore::ToUnderlying(Op->Op)], Dst, Vector1, Vector2);
++  const bool AllowDirect = FEXCore::ToUnderlying(Op->Op) < 3;
++  VFScalarOperation(IROp->Size, ElementSize, Op->ZeroUpperBits, Funcs[FEXCore::ToUnderlying(Op->Op)], Dst, Vector1, Vector2,
++                    AllowDirect, AllowDirect);
+ }
+ 
+ DEF_OP(VectorImm) {
+@@ -1070,7 +1118,13 @@ DEF_OP(VMov) {
+     break;
+   }
+   case IR::OpSize::i32Bit: {
+-    Sub64BitHandler(ARMEmitter::SubRegSize::i32Bit);
++    if (A73FPMode >= 1) {
++      // ARMv8 FMOV Sd, Sn is a raw bitwise 32-bit copy that zero-extends bits [127:32]
++      // without NaN canonicalization and works even when Dst == Source.
++      fmov(Dst.S(), Source.S());
++    } else {
++      Sub64BitHandler(ARMEmitter::SubRegSize::i32Bit);
++    }
+     break;
+   }
+   case IR::OpSize::i64Bit: {
+@@ -3113,6 +3167,37 @@ DEF_OP(VInsElement) {
+       msr(ARMEmitter::SystemRegister::NZCV, TMP1);
+     }
+   } else {
++    if (OpSize == IR::OpSize::i128Bit) {
++      if (A73FPMode >= 2 && !HostSupportsAFP && DestIdx == 0 && SrcIdx == 0 &&
++          (ElementSize == IR::OpSize::i32Bit || ElementSize == IR::OpSize::i64Bit) &&
++          CanDropUpperInsert(Reg, ElementSize)) {
++        if (ElementSize == IR::OpSize::i32Bit) {
++          fmov(Dst.S(), SrcVector.S());
++        } else {
++          fmov(Dst.D(), SrcVector.D());
++        }
++        return;
++      }
++      if (A73FPMode >= 1 && ElementSize == IR::OpSize::i64Bit) {
++        if (DestIdx == 1 && SrcIdx == 0) {
++          zip1(ARMEmitter::SubRegSize::i64Bit, Dst.Q(), Reg.Q(), SrcVector.Q());
++          return;
++        }
++        if (DestIdx == 0 && SrcIdx == 1) {
++          zip2(ARMEmitter::SubRegSize::i64Bit, Dst.Q(), SrcVector.Q(), Reg.Q());
++          return;
++        }
++        if (DestIdx == 0 && SrcIdx == 0 && Dst == SrcVector && Dst != Reg) {
++          ins(ARMEmitter::SubRegSize::i64Bit, Dst.Q(), 1, Reg.Q(), 1);
++          return;
++        }
++        if (DestIdx == 1 && SrcIdx == 1 && Dst == SrcVector && Dst != Reg) {
++          ins(ARMEmitter::SubRegSize::i64Bit, Dst.Q(), 0, Reg.Q(), 0);
++          return;
++        }
++      }
++    }
++
+     // If nothing aliases the destination, then we can just
+     // move the DestVector over and directly insert.
+     if (Dst != Reg && Dst != SrcVector) {
