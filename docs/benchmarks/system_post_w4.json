@@ -1,0 +1,204 @@
+{
+  "schema_version": 2,
+  "label": "system_post_w4",
+  "captured_utc": "2026-12-15T04:25:17Z",
+  "device": "Retroid Pocket Duo Lite (Qualcomm SM6125, 4x Cortex-A73 + 4x Cortex-A53, Adreno 610, 5.3 GiB RAM)",
+  "stack": {
+    "kernel": "Linux duo 7.3.8-nf-va48-a73 #1 SMP PREEMPT_DYNAMIC Sat Dec 12 09:29:49 MST 2026 aarch64 GNU/Linux",
+    "mesa": "Mesa 26.3.2-w4 (/opt/mesa-a610, Clang ThinLTO + PGO + 0001..0010, DUO_TU_FP16_FS=2 + MIN_WAVES=3 for DXVK)",
+    "fex": "FEX-2612.1 0001..0010 (DUO_FEX_A73_FP_MODE=3 scalar-SSE dep-break)",
+    "box64": "Box64 main f79fa61cee71 (Clang-19 IR PGO + ThinLTO)",
+    "dxvk_arm64ec": "DXVK 2.7.1 0001..0006 ARM64EC + x32 + vkd3d-proton v3.2 V2",
+    "emulators": "Clang-19 IR PGO Dolphin 2609-374, Azahar 219d743+07, PPSSPP v2.0, ARMSX2 3.0.3 W4 DS-as-RT, RetroArch v1.22.2",
+    "uclamp_min_balanced": 512,
+    "tainted": 0
+  },
+  "gpu_benchmarks": {
+    "vkpeak_950mhz_max": {
+      "fp32_scalar_gflops": 60.45,
+      "fp32_vec4_gflops": 59.19,
+      "fp16_scalar_gflops": 107.08,
+      "fp16_vec4_gflops": 115.42,
+      "int32_scalar_giops": 18.21,
+      "int32_vec4_giops": 20.04,
+      "int16_scalar_giops": 56.66,
+      "int16_vec4_giops": 59.16,
+      "int64_scalar_giops": 4.14,
+      "int64_vec4_giops": 2.37,
+      "int8_dotprod_giops": 334.69,
+      "copy_h2h_gbps": 4.98,
+      "copy_h2d_gbps": 4.83,
+      "copy_d2h_gbps": 0.51,
+      "copy_d2d_gbps": 4.36,
+      "faults": 0
+    },
+    "vkmark_2025_01_wayland_1280x720_immediate": {
+      "status": "skipped_libassimp_removed_in_wave3_reclaim",
+      "m9_reference_score_balanced": 1248,
+      "m9_reference_score_max": 1234
+    },
+    "glmark2_es2_wayland_2023_01": {
+      "onscreen_phong_balanced_fps": 154,
+      "offscreen_5scene_max": {
+        "score": 411,
+        "build_fps": 656,
+        "texture_fps": 542,
+        "shading_phong_fps": 420,
+        "bump_high_poly_fps": 429,
+        "terrain_fps": 15
+      },
+      "faults": 0,
+      "onscreen_windowed_note": "Windowed glmark2-es2-wayland compositor-capped at 130-154 FPS; offscreen 5-scene Max jumped +7.9% (381 -> 411)."
+    }
+  },
+  "steam_and_arm64ec": {
+    "duobench_d3d11_x64_1200x675_10p": {
+      "balanced": {
+        "avg_fps": 28.81,
+        "avg_ms": 34.71,
+        "p50_ms": 32.0,
+        "p99_ms": 112.6,
+        "init_ms": 235.03,
+        "faults": 0
+      },
+      "max": {
+        "avg_fps": 29.38,
+        "avg_ms": 34.03,
+        "p50_ms": 32.02,
+        "p99_ms": 103.5,
+        "init_ms": 327.4,
+        "faults": 0
+      }
+    },
+    "duobench_d3d11_x64_1200x675_12p": {
+      "balanced": {
+        "avg_fps": 25.2,
+        "avg_ms": 39.69,
+        "p50_ms": 38.06,
+        "p99_ms": 101.96,
+        "init_ms": 359.32,
+        "faults": 0
+      },
+      "max": {
+        "avg_fps": 25.58,
+        "avg_ms": 39.09,
+        "p50_ms": 38.03,
+        "p99_ms": 77.45,
+        "init_ms": 264.99,
+        "faults": 0
+      }
+    },
+    "duobench_d3d9_x64_1280x720_24p_balanced": {
+      "avg_fps": 8.19,
+      "avg_ms": 122.04,
+      "p50_ms": 135.8,
+      "p99_ms": 143.73,
+      "init_ms": 249.27,
+      "faults": 0
+    },
+    "duobench_d3d9_x86_1280x720_24p_balanced": {
+      "init_ms": 439.24,
+      "avg_fps": 8.18,
+      "avg_ms": 122.26,
+      "p50_ms": 134.99,
+      "p99_ms": 143.54,
+      "faults": 0
+    },
+    "duobench_cpu_x64_s1": {
+      "balanced": {
+        "median_ms": 889.72,
+        "min_ms": 754.2,
+        "runs_ms": [
+          754.2,
+          893.34,
+          889.72
+        ]
+      },
+      "max": {
+        "median_ms": 759.14,
+        "min_ms": 713.35,
+        "runs_ms": [
+          860.92,
+          713.35,
+          759.14
+        ]
+      }
+    },
+    "duobench_cpu_box64_s1": {
+      "balanced": {
+        "median_ms": 675.56,
+        "min_ms": 674.99,
+        "runs_ms": [
+          677.22,
+          675.56,
+          674.99
+        ]
+      },
+      "max": {
+        "median_ms": 650.53,
+        "min_ms": 649.94,
+        "runs_ms": [
+          649.94,
+          650.71,
+          650.53
+        ]
+      }
+    }
+  },
+  "storage_mmcblk1p89": {
+    "seq_write_1m_mb_s": 175.0,
+    "seq_read_1m_mb_s": 293.0,
+    "rand_read_4k_qd1": {
+      "iops": 3728.0,
+      "mb_s": 14.6,
+      "lat_p99_us": 366.6
+    },
+    "rand_read_4k_qd16": {
+      "iops": 36737.0,
+      "mb_s": 143.5,
+      "lat_p99_us": 684.0
+    },
+    "rand_write_4k_qd1": {
+      "iops": 3607.0,
+      "mb_s": 14.1,
+      "lat_p99_us": 391.2
+    }
+  },
+  "os_boot_idle_and_selftests": {
+    "systemd_analyze_kernel_initrd_s": 2.167,
+    "systemd_analyze_graphical_target_userspace_s": 56.657,
+    "core4_daemons_rss_mib": 12.65,
+    "core4_daemons_pss_mib": 2.27,
+    "kaccess_procs": 0,
+    "settled_idle_10s": {
+      "irq11_arch_timer_per_s": 85.0,
+      "inputplumber_cpu_pct": 0.0,
+      "hexagonrpcd_cpu_pct": 0.0,
+      "gpu_cur_mhz": 320,
+      "a73_max_c": 54.1,
+      "gpu_c": 51.2
+    },
+    "duoretroid_selftest": {
+      "result": "PASS",
+      "elapsed_s": 9.5
+    },
+    "duosteam_selftest": {
+      "result": "PASS",
+      "rc": 0
+    }
+  },
+  "imu_9axis_audit": {
+    "hexagonrpcd_active": "active",
+    "sensors_verified": [
+      "qmi8658 accelerometer (19.9 Hz, |a| ~ 9.61 m/s^2)",
+      "qmi8658 gyroscope (19.9 Hz, noise floor ~0.001 rad/s)",
+      "qmc6308 magnetometer (active)"
+    ],
+    "stream_summary": [
+      "=== Stream Summary ===",
+      "  accel: 61 samples (19.9 Hz), last=(-0.1436, +0.3256, +9.6003) m/s^2",
+      "  gyro : 62 samples (19.9 Hz), last=(+0.0007, -0.0006, +0.0008) rad/s"
+    ]
+  },
+  "dmesg_faults_delta": 0
+}

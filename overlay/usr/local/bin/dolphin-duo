@@ -74,6 +74,9 @@ if [ -n "${DUO_DOLPHIN_BIN:-}" ]; then
     DOLPHIN_BIN="$DUO_DOLPHIN_BIN"
 elif [ -x /opt/dolphin-duo/bin/dolphin-emu ]; then
     DOLPHIN_BIN="/opt/dolphin-duo/bin/dolphin-emu"
+    if [ -d /opt/dolphin-duo/lib ]; then
+        export LD_LIBRARY_PATH="/opt/dolphin-duo/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+    fi
 else
     DOLPHIN_BIN="/usr/games/dolphin-emu"
 fi
@@ -85,10 +88,18 @@ if [ -z "$DOLPHIN_BIN" ] || [ ! -x "$DOLPHIN_BIN" ]; then
     exit 127
 fi
 
+# Auto-resolve XAUTHORITY if unset (fixes non-desktop / SSH launches when Qt falls back to xcb)
+if [ -z "${XAUTHORITY:-}" ] && [ -S /tmp/.X11-unix/X0 ]; then
+    XAUTH_CAND="$(ls "/run/user/$(id -u)"/xauth_* 2>/dev/null | head -n1 || true)"
+    [ -n "$XAUTH_CAND" ] && export XAUTHORITY="$XAUTH_CAND"
+fi
+
 # WSI selection: native Wayland-WSI (VK_KHR_wayland_surface -> XR24 UBWC direct scanout) when supported,
 # or seamless KWin XWayland (QT_QPA_PLATFORM=xcb) fallback for X11-WSI-only distro binaries.
 if [ -z "${QT_QPA_PLATFORM:-}" ]; then
-    if grep -qao 'VK_KHR_wayland_surface' "$DOLPHIN_BIN" 2>/dev/null; then
+    if [ "$DOLPHIN_BIN" = "/opt/dolphin-duo/bin/dolphin-emu" ] && [ -n "${WAYLAND_DISPLAY:-}" ]; then
+        export QT_QPA_PLATFORM="wayland"
+    elif grep -qao 'VK_KHR_wayland_surface' "$DOLPHIN_BIN" 2>/dev/null; then
         export QT_QPA_PLATFORM="wayland"
     elif [ -S /tmp/.X11-unix/X0 ]; then
         export QT_QPA_PLATFORM="xcb"

@@ -877,6 +877,7 @@ REQUIRED_FILES=(
     "$ROOT/usr/local/bin/duo-kbd"
     "$ROOT/usr/local/bin/duo-fan"
     "$ROOT/usr/local/bin/duo-bottom-backlight"
+    "$ROOT/opt/dolphin-duo/lib/libSDL3.so.0"
     "$ROOT/usr/local/bin/duo-brightness-guard"
     "$ROOT/usr/local/bin/duo-backkey"
     "$ROOT/usr/local/bin/duo-lid"
@@ -906,6 +907,12 @@ done
 # Verify scoped Venus libavcodec symlink (may be an absolute target inside $ROOT)
 if [ ! -L "$ROOT/opt/ffmpeg-venus/lib-codec/libavcodec.so.61" ] && [ ! -f "$ROOT/opt/ffmpeg-venus/lib-codec/libavcodec.so.61" ]; then
     echo "AUDIT FAIL: missing /opt/ffmpeg-venus/lib-codec/libavcodec.so.61" >&2
+    exit 1
+fi
+
+# Verify Wave 4 Mesa 26.3.2-w4 DRI prefix symlink (/opt/mesa-a610-w4 -> /opt/mesa-a610)
+if [ ! -L "$ROOT/opt/mesa-a610-w4" ] && [ ! -d "$ROOT/opt/mesa-a610-w4" ]; then
+    echo "AUDIT FAIL: missing /opt/mesa-a610-w4 symlink for Mesa 26.3.2-w4 DRI search path" >&2
     exit 1
 fi
 

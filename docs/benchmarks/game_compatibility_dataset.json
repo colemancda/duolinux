@@ -11,7 +11,7 @@
     "Partial": "< 65% of native target FPS (renders cleanly, runs noticeably slow)",
     "Unplayable": "Fails to reach active gameplay (hangs or crashes during startup)"
   },
-  "last_updated": "2026-12-13",
+  "last_updated": "2026-12-14",
   "summary": {
     "unique_games": 59,
     "tested_entries": 73,
@@ -102,13 +102,13 @@
       "avg_fps": 53.01,
       "low_1pct_fps": 46.5,
       "sd_ms": 1.2,
-      "max_perf_avg_fps": 54.06,
-      "max_perf_1pct_low": 40.39,
-      "max_perf_pwm": 94,
+      "max_perf_avg_fps": 55.65,
+      "max_perf_1pct_low": 47.67,
+      "max_perf_pwm": 77,
       "pct_of_target": 88.4,
       "status": "Playable",
-      "date_tested": "2026-12-13",
-      "notes": "Wave 4 Silicon Frontier stack (Kernel 7.3.8 uclamp=512 + Mesa 26.3.2-w4 FP16_FS=2 MIN_WAVES=3 + FEX-2612.1 DUO_FEX_A73_FP_MODE=3 + DXVK 2.7.1 0005 UBWC + libduo_sched v2.4): Bal 53.01 avg / 53.00 med (1%L 46.50 +10.29!, SD 1.20 ms -27.7%!, PWM 47) vs Wave 1 Max 54.06 avg / 53.97 med (1%L 40.39, SD 1.36 ms, PWM 94); 0 faults, 0 xruns"
+      "date_tested": "2026-12-14",
+      "notes": "Wave 4 Silicon Frontier stack (Kernel 7.3.8 uclamp=512 + Mesa 26.3.2-w4 FP16_FS=2 MIN_WAVES=3 + FEX-2612.1 DUO_FEX_A73_FP_MODE=3 + DXVK 2.7.1 0005 UBWC + libduo_sched v2.4): Bal 53.01 avg / 53.00 med (1%L 46.50 +10.29!, SD 1.20 ms -27.7%!, PWM 47) vs Wave 4 Max 55.65 avg / 55.60 med (1%L 47.67, SD 1.18 ms, PWM 77, new record!); Visual-QA verified snowy Narshe, 0 faults, 0 xruns"
     },
     {
       "game": "Final Fantasy VI Pixel Remaster",
@@ -120,13 +120,13 @@
       "avg_fps": 49.79,
       "low_1pct_fps": 24.42,
       "sd_ms": 3.21,
-      "max_perf_avg_fps": 46.26,
-      "max_perf_1pct_low": 31.55,
-      "max_perf_pwm": 84,
+      "max_perf_avg_fps": 49.5,
+      "max_perf_1pct_low": 13.16,
+      "max_perf_pwm": 83,
       "pct_of_target": 83.0,
       "status": "Playable",
-      "date_tested": "2026-12-13",
-      "notes": "Wave 4 Silicon Frontier stack (Kernel 7.3.8 uclamp=512 + Mesa 26.3.2-w4 FP16_FS=2 MIN_WAVES=3 + FEX-2612.1 DUO_FEX_A73_FP_MODE=3 + DXVK 2.7.1 0005 UBWC + libduo_sched v2.4): Bal 49.79 avg (+6.64%!) / 53.98 med (+14.8%!) (PWM 54) vs Wave 1 Max 46.26 avg / 46.46 med (1%L 31.55, SD 2.12 ms, PWM 84); 0 faults, 0 xruns"
+      "date_tested": "2026-12-14",
+      "notes": "Wave 4 Silicon Frontier stack (Kernel 7.3.8 uclamp=512 + Mesa 26.3.2-w4 FP16_FS=2 MIN_WAVES=3 + FEX-2612.1 DUO_FEX_A73_FP_MODE=3 + DXVK 2.7.1 0005 UBWC + libduo_sched v2.4): Bal 49.79 avg (+6.64%!) / 53.98 med (+14.8%!) (PWM 54) vs Wave 4 Max 49.50 avg (+7.0%!) / 55.95 med (+20.4%!) (PWM 83, new record!); Visual-QA verified snowy Narshe, 0 faults, 0 xruns"
     },
     {
       "game": "Final Fantasy VI Pixel Remaster",
