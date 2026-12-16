@@ -2,7 +2,7 @@
 
 > **Date:** `2026-12-14` · **Hardware:** Retroid Pocket Duo Lite (`SM6125`: `4× Cortex-A73` `2016 MHz` + `4× Cortex-A53` `1804 MHz`, Adreno 610 `950 MHz`, `5.3 GiB` RAM, `6,134 mAh` / `23.31 Wh` battery pack) · **Stack:** Kernel `7.3.8-nf-va48-a73` (`uclamp_min=512`), `Mesa 26.3.2-w4`, `FEX-2612.1` `0010` (`MODE=3`), Clang-19 IR PGO (`Box64`, `Dolphin`, `Azahar`, `PPSSPP`), `ARMSX2 3.0.3 W4`, `DXVK 2.7.1` `0001..0006`, `vkd3d-proton v3.2 V2`, live 9-axis `QMI8658`+`QMC6308` IMU · **Faults:** `0` GPU/SMMU/ADSP faults (`tainted=0`).
 >
-> **Machine-Readable Datasets:** [`cpu_post_w4.json`](cpu_post_w4.json) · [`system_post_w4.json`](system_post_w4.json) · [`power_thermal_soak_w4.json`](power_thermal_soak_w4.json)
+> **Machine-Readable Datasets:** [`cpu_post_w4.json`](cpu_post_w4.json) · [`system_post_w4.json`](system_post_w4.json) · [`power_thermal_soak_w4.json`](power_thermal_soak_w4.json) · [`wave4_daily_driver_imu_dp1_audit.json`](wave4_daily_driver_imu_dp1_audit.json)
 
 <div align="center">
   <img src="../assets/power_thermal_profile.png" alt="DuoLinux SM6125 real-world power draw, battery life, dual-screen cost, and 15-minute sustained thermal heat-soak" width="100%" />
@@ -74,3 +74,28 @@ Continuous full-SoC ARM64EC 3D load (`duobench_d3d11_x64` `1200×675` `10p`, `~9
    - **Active Walking (`540p → 1080p`, `PWM 83`):** **`49.50 avg / 55.95 med`** (**NEW ALL-TIME MAX RECORD**, `+3.24 avg (+7.0%) / +9.49 med (+20.4%)` vs. Wave 1 Max `46.26 / 46.46`).
 2. **Caught & Fixed Live `dolphin-duo` PGO Packaging Bug:** Wave 4's Clang-19 PGO `dolphin-emu` dynamically linked `libSDL3.so.0` without a runtime search path; bundled `libSDL3.so.0` into `/opt/dolphin-duo/lib/`, added `LD_LIBRARY_PATH` + `XAUTHORITY` auto-resolution to [`overlay/usr/local/bin/dolphin-duo`](../../overlay/usr/local/bin/dolphin-duo), and verified live *Wind Waker* `1.5×` execution (`5.80 W` Bal / `6.65 W` Max).
 3. **Honest Backlog Checks:** *One Way Heroics* (`266210`) reached the official `Steam.exe` launch handoff under `--steam-mode real` within the 75 s cold-boot window without completing gameplay capture; *Eiyuden Chronicle: Rising* (`1658290`) exceeded the 5-min download cap; and RomM `n64` holds `0` ROMs, so `zelda64`/`starfox64`/`banjo` stay honestly `Ready for testing` until a user-supplied `.z64` ROM is added.
+
+---
+
+## 5. Daily-Driver Polish, Zero-Idle Cemuhook DSU IMU & `DP-1` Single-Screen DRAM A-B-A (`2026-12-16`)
+
+Full machine-readable audit in [`wave4_daily_driver_imu_dp1_audit.json`](wave4_daily_driver_imu_dp1_audit.json) (`0` GPU/SMMU/ADSP faults, `duo-health-check.sh PASS=23 WARN=0 FAIL=0`):
+
+1. **Zero-Idle Cemuhook DSU (`127.0.0.1:26760`) + `uinput` 9-Axis IMU ([`toolkit/imu/duo-imu-bridge.c`](../../toolkit/imu/duo-imu-bridge.c)):**
+   - Upgraded `duo-imu-bridge` with a native **Cemuhook DSU v1001 UDP server** (IEEE CRC-32, slot 0) alongside standard `uinput` (`Retroid Pocket Duo Lite IMU`), enabled by default in `--on-demand` zero-idle mode on Cortex-A53 (`CPUAffinity=0 1 2 3`, `3.1 MiB` RSS, `C07` A73 isolation PASS).
+   - **Live E2E Verified:** **`0.00 ctx/s`** (`0` context switches over 3 s) before and after client disconnect (auto-closes `QMI8658` sensors 5 s after last subscriber leaves), **`18.8 Hz`** active DSU motion stream (`|a| = 0.977 g`, idle gyro noise `0.00–0.06 °/s`), pre-wired into **Dolphin** (`DSUClient.ini`) and **Azahar** (`qt-config.ini` `engine:cemuhookudp`).
+2. **Wave 4 Live Audit of All 10 DuoStack Apps + 3.5 mm PipeWire/UCM2 (`10/10 PASS`):**
+   - Verified every app live on Kernel `7.3.8` + `Mesa 26.3.2-w4` with **`0` QML/GL/Wayland errors** and **`0` faults**: `DuoFin` (`99.65 MiB` PSS), `DuoTube` (`127.46`), `DuoBooks` (`43.93`), `DuoManga` (`74.00`), `DuoRead` (`105.48`), `DuoSpot` (`43.20`), `DuoRetroid` (`77.59`), `DuoSteam` (`63.73`), `DuoSetup` (`37.95`), and `DuoLite Control` (`/usr/local/bin/duo-controller`, `30.28 MiB` PSS). Confirmed PipeWire `effect_input.speaker_loudness` (`0` ERR, `0.0us` idle) and `wcd937x` `RX_HPH` / `AW88166` controls intact.
+3. **SM6125 DRAM Ceiling Audit & `DP-1` OFF A-B-A (`duo-gamemode --single-screen`):**
+   - **Silicon Ceiling:** SM6125 RPM firmware hard-clamps single-channel LPDDR4X BIMC at `1804.8 MHz` (`14.4384 GB/s` theoretical wire peak), and DuoLinux already saturates **`92.1%` (`13.30 GB/s`)** via `4 MB DC ZVA` (`mTHP` hit rates `99.53% / 96.69% / 86.0%`, ZRAM `3.57:1`).
+   - **Real Remaining Win — Relieving MDSS Dual-Display DMA Arbitration:** Disabling `DP-1` during single-screen workloads halves real-time display scanout DMA (`qxm_mdp0` `1,270,761 → 613,992 kB/s`, `-51.7%` idle / `-28.8%` 3D gaming), lifting **4-thread DRAM Copy by `+36.3%` (`6.81 → 9.28 GB/s`)** and **1-thread Copy by `+8.3%` (`8.92 → 9.66 GB/s`)**.
+   - **Strict `3DMark Ice Storm` (Balanced) A-B-A (`DP-1 ON` → `OFF` → `ON`, `<= 58 °C` cooldown):**
+
+| Metric (`3DMark Ice Storm`, Balanced) | `A1` (`DP-1 ON`) | **`B` (`DP-1 OFF`)** | `A2` (`DP-1 ON`) | `B vs. A Mean` |
+|---|---:|---:|---:|---|
+| **Overall Score** | `13,426` | **`13,611`** | `13,411` | **`+192.5 pts (+1.43%)`** |
+| **Graphics Score** (`GT1 / GT2 FPS`) | `13,514` (`59.83 / 57.72`) | **`13,605` (`60.03 / 58.31`)** | `13,474` (`59.54 / 57.66`) | **`+111.0 pts (+0.82% · GT2 +1.08%)`** |
+| **Physics Score** (`4× A73 FPS`) | `13,130` (`41.69`) | **`13,636` (`43.29`)** | `13,198` (`41.90`) | **`+472.0 pts (+3.59%!!)`** |
+| **Peak SoC Temp / Median `qxm_mdp0`** | `81.2 °C` / `1,270,761 kB/s` | **`79.3 °C` / `905,071 kB/s`** | `81.2 °C` / `1,270,761 kB/s` | **`-1.9 °C` · `-28.8%` MDSS DMA** (+ `-1.22..1.49 W` power) |
+
+   - **Wired Opt-In Globally ([`toolkit/gaming/duo-gamemode`](../../toolkit/gaming/duo-gamemode)):** Added `--single-screen` (or `DUO_GAMEMODE_SINGLE_SCREEN=1`, default `0` so dual-screen DS/3DS/companion apps stay untouched) which blanks `DP-1` for the duration of a single-screen game and restores exact dual-screen layout (`DSI-1` priority 1 `0,0 1200×675` + `DP-1` priority 2 `0,675 800×600`) via `EXIT`/`INT`/`TERM` trap (verified live).

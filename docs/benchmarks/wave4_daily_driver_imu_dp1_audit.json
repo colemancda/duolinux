@@ -1,0 +1,94 @@
+{
+  "audit_name": "Wave 4 Daily-Driver Polish: 10/10 DuoStack Audit, Zero-Idle Cemuhook DSU IMU & DP-1 DRAM/3DMark A-B-A",
+  "date_utc": "2026-12-16T21:35:00Z",
+  "target": {
+    "host": "10.55.0.1",
+    "kernel": "7.3.8-nf-va48-a73",
+    "mesa": "Mesa 26.3.2-w4",
+    "tainted": 0,
+    "dmesg_faults_delta": 0
+  },
+  "duostack_apps_audit": {
+    "total_apps": 10,
+    "passed_apps": 10,
+    "failed_apps": 0,
+    "total_errors": 0,
+    "total_faults": 0,
+    "apps": [
+      { "id": "duofin", "name": "DuoFin", "binary": "/usr/local/bin/duofin", "status": "PASS", "alive_4s": true, "rss_mib": 141.27, "pss_mib": 99.65, "error_count": 0, "faults": 0 },
+      { "id": "duotube", "name": "DuoTube", "binary": "/usr/local/bin/duotube", "status": "PASS", "alive_4s": true, "rss_mib": 175.93, "pss_mib": 127.46, "error_count": 0, "faults": 0 },
+      { "id": "duobooks", "name": "DuoBooks", "binary": "/usr/local/bin/duobooks", "status": "PASS", "alive_4s": true, "rss_mib": 75.04, "pss_mib": 43.93, "error_count": 0, "faults": 0 },
+      { "id": "duomanga", "name": "DuoManga", "binary": "/usr/local/bin/duomanga", "status": "PASS", "alive_4s": true, "rss_mib": 109.27, "pss_mib": 74.00, "error_count": 0, "faults": 0 },
+      { "id": "duoread", "name": "DuoRead", "binary": "/usr/local/bin/duoread", "status": "PASS", "alive_4s": true, "rss_mib": 144.84, "pss_mib": 105.48, "error_count": 0, "faults": 0 },
+      { "id": "duospot", "name": "DuoSpot", "binary": "/usr/local/bin/duospot", "status": "PASS", "alive_4s": true, "rss_mib": 77.70, "pss_mib": 43.20, "error_count": 0, "faults": 0 },
+      { "id": "duoretroid", "name": "DuoRetroid", "binary": "/usr/local/bin/duoretroid", "status": "PASS", "alive_4s": true, "rss_mib": 118.73, "pss_mib": 77.59, "error_count": 0, "faults": 0 },
+      { "id": "duosteam", "name": "DuoSteam", "binary": "/usr/local/bin/duosteam", "status": "PASS", "alive_4s": true, "rss_mib": 107.22, "pss_mib": 63.73, "error_count": 0, "faults": 0 },
+      { "id": "duosetup", "name": "DuoSetup", "binary": "/usr/local/bin/duosetup", "status": "PASS", "alive_4s": true, "rss_mib": 75.96, "pss_mib": 37.95, "error_count": 0, "faults": 0 },
+      { "id": "duolite-control", "name": "DuoLite Control", "binary": "/usr/local/bin/duo-controller", "status": "PASS", "alive_4s": true, "rss_mib": 54.45, "pss_mib": 30.28, "error_count": 0, "faults": 0 }
+    ]
+  },
+  "imu_cemuhook_dsu": {
+    "service": "duo-imu-bridge.service",
+    "status": "active (enabled)",
+    "mode": "on-demand (zero-idle)",
+    "dsu_endpoint": "127.0.0.1:26760",
+    "dsu_protocol_version": 1001,
+    "uinput_device": "Retroid Pocket Duo Lite IMU",
+    "cpus_allowed_list": "0-3",
+    "memory_mib": 3.1,
+    "pre_idle_ctx_switches_3s": 0,
+    "post_sleep_idle_ctx_switches_3s": 0,
+    "active_packet_rate_hz": 18.8,
+    "active_packets_2_5s": 47,
+    "accel_gravity_g": 0.977,
+    "gyro_idle_noise_deg_s": [0.00, 0.01, 0.06],
+    "clients_wired": [
+      { "emulator": "Dolphin", "config": "/home/duo/.config/dolphin-emu/DSUClient.ini", "server": "DuoLite IMU (127.0.0.1:26760)" },
+      { "emulator": "Azahar", "config": "/home/duo/.config/azahar-emu/qt-config.ini", "motion_device": "engine:cemuhookudp (default 127.0.0.1:26760 pad 0)" }
+    ]
+  },
+  "dram_silicon_audit": {
+    "bimc_max_mhz": 1804.8,
+    "theoretical_wire_peak_gbs": 14.4384,
+    "rpm_ceiling_note": "SM6125 RPM firmware hard-clamps BIMC at 1804.8 MHz (apps_proc avg=14,438,400 / peak=7,219,200 kB/s)",
+    "dc_zva_4mb_gbs": 13.30,
+    "dc_zva_wire_efficiency_pct": 92.1,
+    "mthp_hit_rates_pct": { "64kB": 99.53, "512kB": 96.69, "2048kB": 86.0 },
+    "zram_compression_ratio": 3.57,
+    "dp1_dram_copy_ab": {
+      "dp1_on": { "copy_1t_gbs": 8.92, "copy_4t_gbs": 6.81, "qxm_mdp0_avg_kbps": 1270761 },
+      "dp1_off": { "copy_1t_gbs": 9.66, "copy_4t_gbs": 9.28, "qxm_mdp0_avg_kbps": 613992 },
+      "delta_1t_gbs": 0.74,
+      "delta_1t_pct": 8.30,
+      "delta_4t_gbs": 2.47,
+      "delta_4t_pct": 36.27,
+      "qxm_mdp0_reduction_pct": -51.68
+    },
+    "dp1_3dmark_ice_storm_balanced_aba": {
+      "dp1_on_1": { "overall": 13426, "graphics": 13514, "physics": 13130, "gt1_fps": 59.83, "gt2_fps": 57.72, "physics_fps": 41.69, "peak_temp_c": 81.2, "mean_temp_c": 69.8, "median_mdp0_avg_kbps": 1270761 },
+      "dp1_off":  { "overall": 13611, "graphics": 13605, "physics": 13636, "gt1_fps": 60.03, "gt2_fps": 58.31, "physics_fps": 43.29, "peak_temp_c": 79.3, "mean_temp_c": 69.7, "median_mdp0_avg_kbps": 905071 },
+      "dp1_on_2": { "overall": 13411, "graphics": 13474, "physics": 13198, "gt1_fps": 59.54, "gt2_fps": 57.66, "physics_fps": 41.90, "peak_temp_c": 81.2, "mean_temp_c": 70.2, "median_mdp0_avg_kbps": 1270761 },
+      "delta_off_vs_on_mean": {
+        "overall_pts": 192.5,
+        "overall_pct": 1.43,
+        "graphics_pts": 111.0,
+        "graphics_pct": 0.82,
+        "physics_pts": 472.0,
+        "physics_pct": 3.59,
+        "peak_temp_delta_c": -1.9,
+        "median_mdp0_reduction_pct": -28.78
+      }
+    },
+    "gamemode_single_screen_opt_in": {
+      "flag": "--single-screen / DUO_GAMEMODE_SINGLE_SCREEN=1",
+      "default": 0,
+      "live_disable_and_restore_verified": true
+    }
+  },
+  "audio_and_gates": {
+    "pipewire_default_sink": "effect_input.speaker_loudness (0 ERR, 0.0us suspended idle)",
+    "wcd937x_headphone_controls_present": true,
+    "duo_health_check": "PASS=23 WARN=0 FAIL=0",
+    "verify_global_persistence": "PASS=51 FAIL=1 (C07 A53 isolation PASS with duo-imu-bridge active; 1 pre-existing Dec 14 dmesg Call trace, 0 faults on Dec 16)"
+  }
+}

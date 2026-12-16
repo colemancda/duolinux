@@ -19,7 +19,7 @@ The Lite is **not** the flagship Duo. It is a Qualcomm **QCS6125 / SM6125** devi
 | Power | 6000 mAh, PMI632 + charger, battery OCV table in the DTS |
 | Cooling | PWM fan with thermal trips from 45 °C |
 | Input | RSInput UART gamepad, volume key, hall lid sensor |
-| Motion (IMU) | **LIVE 9-Axis Unlocked:** **QST `QMI8658`** 6-axis Accel+Gyro (`20 Hz` live / `5–400 Hz` HW) + **QST `QMC6308`** 3-axis Magnetometer (`~10 Hz`) over `7.3.8` ADSP FastRPC (`0123`, `QUPV3_1_SE2` TrustZone-owned) + `hexagonrpcd` (`0.00 ctx/s` idle) + `libssc` + `duo-imu-bridge` |
+| Motion (IMU) | **LIVE 9-Axis Unlocked + Cemuhook DSU:** **QST `QMI8658`** 6-axis Accel+Gyro (`18.8–20 Hz` live / `5–400 Hz` HW) + **QST `QMC6308`** 3-axis Magnetometer (`~10 Hz`) over `7.3.8` ADSP FastRPC (`0123`, `QUPV3_1_SE2` TrustZone-owned) + `hexagonrpcd` (`0.00 ctx/s` idle) + `libssc` + zero-idle `duo-imu-bridge` (`127.0.0.1:26760` DSU + `uinput`, wired into Dolphin & Azahar) |
 | USB | USB-C 3.1 with DisplayPort alt mode (SM6125 DP controller) |
 
 ## Device tree facts
@@ -141,7 +141,7 @@ loudest value. That kernel was installed for a short while and is superseded.
 
 - **6-Axis Accel + Gyro:** **QST `QMI8658`** (`20.0 Hz` live stream, `Z = +9.67 m/s²`, `5–400 Hz` HW ODR, mounting matrix `x = +y, y = +x, z = -z`, TrustZone ADSP-owned `QUPV3_1_SE2` `0x04c88000` with ADSP NPA power rails)
 - **3-Axis Magnetometer (Bonus):** **QST `QMC6308`** (`~10.0 Hz` live Earth geomagnetic vector: `25.5, -89.1, -78.0 μT`)
-- **Services & Overhead:** `hexagonrpcd-adsp-sensors.service` (`enabled` + `active`, **`0.00 ctx/s` / `0.00% CPU`**, `480 KiB` RSS at idle, `0` SMMU/ADSP faults); `duo-imu-bridge.service` (installed **opt-in**, exposes `uinput` `Retroid Pocket Duo Lite IMU` `INPUT_PROP_ACCELEROMETER`, `0` InputPlumber conflict). See [benchmarks/upstream_oss_wave3_and_batch_a_matrix.md](benchmarks/upstream_oss_wave3_and_batch_a_matrix.md).
+- **Services & Overhead:** `hexagonrpcd-adsp-sensors.service` (`enabled` + `active`, **`0.00 ctx/s` / `0.00% CPU`**, `480 KiB` RSS at idle, `0` SMMU/ADSP faults); `duo-imu-bridge.service` (`enabled` + `active` on Cortex-A53 `0-3`, **`0.00 ctx/s` idle**, `3.1 MiB` RSS, built-in **Cemuhook DSU v1001 UDP server** on `127.0.0.1:26760` + `uinput` `Retroid Pocket Duo Lite IMU`, auto-closing sensors 5 s after client disconnect, pre-wired into **Dolphin** `DSUClient.ini` and **Azahar** `engine:cemuhookudp`). See [benchmarks/wave4_full_system_power_thermal_matrix.md](benchmarks/wave4_full_system_power_thermal_matrix.md#5-daily-driver-polish-zero-idle-cemuhook-dsu-imu--dp-1-single-screen-dram-a-b-a-2026-12-16) and [benchmarks/upstream_oss_wave3_and_batch_a_matrix.md](benchmarks/upstream_oss_wave3_and_batch_a_matrix.md).
 - **3.5 mm Headset Jack (`wcd937x` SoundWire):** Verified on `7.3.8` — both RX/TX SoundWire slaves `Attached`, `a470000.soundwire` `power/control=on`, `/dev/input/event8` jack registered, **`25/25`** UCM2 `HiFi` controls & PipeWire `[Out] Headphones` / `[In] Headset` routes active (`0` errors; physical plug-in awaits manual TRRS/TRS insertion test).
 
 ## Sources
