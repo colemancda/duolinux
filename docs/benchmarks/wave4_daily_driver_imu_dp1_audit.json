@@ -1,6 +1,6 @@
 {
-  "audit_name": "Wave 4 Daily-Driver Polish: 10/10 DuoStack Audit, Zero-Idle Cemuhook DSU IMU & DP-1 DRAM/3DMark A-B-A",
-  "date_utc": "2026-12-16T21:35:00Z",
+  "audit_name": "Wave 4 Daily-Driver Polish: 10/10 DuoStack Audit, Zero-Idle Cemuhook DSU IMU & Dual-Screen Forensic DRAM/Backlight Audit",
+  "date_utc": "2026-12-17T06:10:00Z",
   "target": {
     "host": "10.55.0.1",
     "kernel": "7.3.8-nf-va48-a73",
@@ -47,48 +47,56 @@
       { "emulator": "Azahar", "config": "/home/duo/.config/azahar-emu/qt-config.ini", "motion_device": "engine:cemuhookudp (default 127.0.0.1:26760 pad 0)" }
     ]
   },
-  "dram_silicon_audit": {
+  "dram_and_dual_screen_forensic_audit": {
     "bimc_max_mhz": 1804.8,
     "theoretical_wire_peak_gbs": 14.4384,
-    "rpm_ceiling_note": "SM6125 RPM firmware hard-clamps BIMC at 1804.8 MHz (apps_proc avg=14,438,400 / peak=7,219,200 kB/s)",
+    "rpm_ceiling_note": "SM6125 RPM firmware hard-clamps single-channel LPDDR4X BIMC at 1804.8 MHz; qnoc-sm6125 apps_proc (14,438,400/7,219,200) and 5900000.gpu (7,216,000 / 4B ebi = 1804.0 MHz) already reach 100% of hardware BIMC.",
     "dc_zva_4mb_gbs": 13.30,
     "dc_zva_wire_efficiency_pct": 92.1,
     "mthp_hit_rates_pct": { "64kB": 99.53, "512kB": 96.69, "2048kB": 86.0 },
     "zram_compression_ratio": 3.57,
-    "dp1_dram_copy_ab": {
-      "dp1_on": { "copy_1t_gbs": 8.92, "copy_4t_gbs": 6.81, "qxm_mdp0_avg_kbps": 1270761 },
-      "dp1_off": { "copy_1t_gbs": 9.66, "copy_4t_gbs": 9.28, "qxm_mdp0_avg_kbps": 613992 },
-      "delta_1t_gbs": 0.74,
-      "delta_1t_pct": 8.30,
-      "delta_4t_gbs": 2.47,
-      "delta_4t_pct": 36.27,
-      "qxm_mdp0_reduction_pct": -51.68
+    "a73_pinned_dram_microbench_both_screens_on": {
+      "read_ldp_1t_gbs": 9.19,
+      "read_ldp_4t_gbs": 10.38,
+      "write_dczva_1t_gbs": 11.54,
+      "write_dczva_4t_gbs": 11.97,
+      "memcpy_1t_gbs": 10.13,
+      "memcpy_4t_dp1_on_gbs": 8.25,
+      "memcpy_4t_dp1_off_gbs": 8.31,
+      "true_dp1_dram_penalty_pct": 0.72,
+      "dpu_disable_danger_0_vs_1_4t_gbs": [8.21, 8.19]
     },
-    "dp1_3dmark_ice_storm_balanced_aba": {
-      "dp1_on_1": { "overall": 13426, "graphics": 13514, "physics": 13130, "gt1_fps": 59.83, "gt2_fps": 57.72, "physics_fps": 41.69, "peak_temp_c": 81.2, "mean_temp_c": 69.8, "median_mdp0_avg_kbps": 1270761 },
-      "dp1_off":  { "overall": 13611, "graphics": 13605, "physics": 13636, "gt1_fps": 60.03, "gt2_fps": 58.31, "physics_fps": 43.29, "peak_temp_c": 79.3, "mean_temp_c": 69.7, "median_mdp0_avg_kbps": 905071 },
-      "dp1_on_2": { "overall": 13411, "graphics": 13474, "physics": 13198, "gt1_fps": 59.54, "gt2_fps": 57.66, "physics_fps": 41.90, "peak_temp_c": 81.2, "mean_temp_c": 70.2, "median_mdp0_avg_kbps": 1270761 },
-      "delta_off_vs_on_mean": {
-        "overall_pts": 192.5,
-        "overall_pct": 1.43,
-        "graphics_pts": 111.0,
-        "graphics_pct": 0.82,
-        "physics_pts": 472.0,
-        "physics_pct": 3.59,
-        "peak_temp_delta_c": -1.9,
-        "median_mdp0_reduction_pct": -28.78
+    "dp1_hardware_root_cause": {
+      "dp_lanes": 1,
+      "dp_link_rate_khz": 270000,
+      "pixel_clock_khz": 84848,
+      "output_bpc_max": 8,
+      "vdd_cx_vote_dp1_on": 128,
+      "vdd_cx_vote_dp1_off": 64,
+      "idle_power_split_relative_adc": {
+        "dp1_off": 19.10,
+        "dp1_on_bl0": 41.14,
+        "dp1_on_bl47_matched": 42.22,
+        "dp1_on_bl128": 46.35,
+        "dp1_on_bl255_stuck_default": 54.24
+      },
+      "root_cause_fix": "Reverted single-screen hack in duo-gamemode; fixed serial0-0 bottom backlight stuck at 255/255 (100%, +~0.80 W waste heat) by syncing serial0-0 to DSI-1 on startup in duo-brightness-guard (and cutting idle poll wakeups -67%, 1s -> 3s) and preserving saved top/bottom brightness across lid close/open in duo-lid."
+    },
+    "dual_screen_3dmark_winewayland_bl255_vs_bl47_aba": {
+      "bl255_1_cold_52c": { "gt2_fps": 83.55, "physics_fps": 43.65, "physics_score": 13749, "physics_mean_a73_mhz": 1876.3, "peak_temp_c": 79.3 },
+      "bl47_matched_56c": { "gt2_fps": 84.83, "physics_fps": 42.78, "physics_score": 13476, "physics_mean_a73_mhz": 1936.2, "peak_temp_c": 79.6 },
+      "bl255_2_56c":      { "gt2_fps": 82.37, "physics_fps": 42.65, "physics_score": 13434, "physics_mean_a73_mhz": 1879.1, "peak_temp_c": 79.3 },
+      "matched_temp_delta_bl47_vs_bl255": {
+        "gt2_pct": 2.99,
+        "physics_a73_mhz_delta": 57.1,
+        "idle_power_reduction_pct": -22.2
       }
-    },
-    "gamemode_single_screen_opt_in": {
-      "flag": "--single-screen / DUO_GAMEMODE_SINGLE_SCREEN=1",
-      "default": 0,
-      "live_disable_and_restore_verified": true
     }
   },
   "audio_and_gates": {
     "pipewire_default_sink": "effect_input.speaker_loudness (0 ERR, 0.0us suspended idle)",
     "wcd937x_headphone_controls_present": true,
-    "duo_health_check": "PASS=23 WARN=0 FAIL=0",
+    "duo_health_check": "PASS=23 WARN=0 FAIL=0 (DSI-1=47, serial0-0=47, both screens enabled/On)",
     "verify_global_persistence": "PASS=51 FAIL=1 (C07 A53 isolation PASS with duo-imu-bridge active; 1 pre-existing Dec 14 dmesg Call trace, 0 faults on Dec 16)"
   }
 }

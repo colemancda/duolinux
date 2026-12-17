@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <cmath>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
@@ -20,7 +21,8 @@ namespace fs = std::filesystem;
 namespace {
 
 constexpr int kFloorPercent = 12;
-constexpr int kPollMs = 1000;
+constexpr int kPollActiveDimMs = 1000;
+constexpr int kPollIdleMs = 3000;
 const fs::path kBacklightRoot("/sys/class/backlight");
 const char *kTop = "backlight";
 const char *kBottom = "serial0-0";
@@ -136,6 +138,46 @@ void checkStaleBottomDim() {
     }
 }
 
+// On cold boot, serial0-0 defaults to 255 (100% full blast, +0.80 W waste heat) even when
+// the user dimmed the top DSI-1 panel (e.g. 18% / 47). Sync serial0-0 once on startup if
+// no explicit user level (/run/duo-bottom-level) or off flag (/run/duo-bottom-off) exists.
+void syncInitialBottomToTop() {
+    std::error_code ec;
+    if (fs::exists(kBottomOffFlag, ec) || fs::exists(kBottomLevelFile, ec))
+        return;
+
+    ScopedFileLock lock(kLockFile);
+    if (fs::exists(kBottomOffFlag, ec) || fs::exists(kBottomLevelFile, ec))
+        return;
+
+    auto topCur = readInt(kBacklightRoot / kTop / "brightness");
+    auto topMax = readInt(kBacklightRoot / kTop / "max_brightness");
+    auto botCur = readInt(kBacklightRoot / kBottom / "brightness");
+    auto botMax = readInt(kBacklightRoot / kBottom / "max_brightness");
+    if (!topCur || !topMax || !botCur || !botMax || *topMax <= 0 || *botMax <= 0)
+        return;
+    if (*botCur < *botMax || *topCur >= *topMax)
+        return;
+
+    const int floorVal = floorFor(*botMax);
+    const int scaled = static_cast<int>(
+        std::lround(static_cast<double>(*topCur) * (*botMax) / (*topMax)));
+    const int target = std::clamp(scaled, floorVal, *botMax);
+    if (target == *botCur)
+        return;
+
+    std::ofstream out(kBacklightRoot / kBottom / "brightness");
+    if (out) {
+        out << target;
+        out.flush();
+        if (out) {
+            std::printf("brightness-guard: initial sync %s %d -> %d (matching %s=%d)\n",
+                        kBottom, *botCur, target, kTop, *topCur);
+            std::fflush(stdout);
+        }
+    }
+}
+
 }  // namespace
 
 int main() {
@@ -145,13 +187,16 @@ int main() {
     sigaction(SIGTERM, &sa, nullptr);
     sigaction(SIGINT, &sa, nullptr);
 
+    syncInitialBottomToTop();
+
     std::error_code ec;
     while (!gStop) {
         checkStaleBottomDim();
         clampFloor(kTop);
         if (!fs::exists(kBottomOffFlag, ec))
             clampFloor(kBottom);
-        ::poll(nullptr, 0, kPollMs);
+        const int pollMs = fs::exists(kBottomDimPidFile, ec) ? kPollActiveDimMs : kPollIdleMs;
+        ::poll(nullptr, 0, pollMs);
     }
     return 0;
 }

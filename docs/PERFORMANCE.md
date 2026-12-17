@@ -33,7 +33,7 @@ All **56+ matched live hardware runs** below were executed back-to-back on `10.5
 | **15-Min Sustained Thermal Heat-Soak (`911 s`) & Power** | **`99.78%` FPS retention** (`30.42→30.36`, `GPU 72.5 °C`, `PWM 52–57`, **`5.18 W` / `~4.50 h`**) | **`30.35 FPS` (`2m` tail)** (`GPU 72.5 °C`, `PWM 91–94`, **`5.74 W` / `~4.06 h`**) | **Zero throttling over 15 min · `DP-1` cost `+1.22 W` idle / `+1.49 W` gaming** |
 | **`vkd3d-proton v3.2 V2` D3D12 UMA (`4 / 16 MiB` Readback)** | **`4,326 / 4,093 MB/s`** seq · **`2,791 / 2,754 MB/s`** strided (`0/0/0` bit-exact) | **`4,330 / 4,312 MB/s`** seq (`x32` **`4,501 MB/s`**) · **`2,790 / 2,770 MB/s`** strided | **`8.1–12.3×` faster than stock `v3.2` WC (`-76%..-82.5%` RT), fixes `v2.14.1` corruption** |
 | **LPDDR4X-1804 DRAM `1T` `DC ZVA` / `STP` & BWMONv4 `3`** | **`12.14`** / `12.11 GB/s` · **BWMON `3` Copy `10.26 GB/s`** (`+12.0%`) | **`12.33`** / `12.13 GB/s` (`85.4%` wire peak, `PWM 53`) | **BWMONv4 `3` (`~12 ms` ramp) `+12.0%` burst BW** |
-| **LPDDR4X-1804 DRAM `1T` Copy / `4T` Copy (`DP-1` ON → OFF)** | `8.92` / `6.81 GB/s` (`DP-1 ON`) → **`9.66` / `9.28 GB/s` (`--single-screen`)** | `10.47` / `10.17 GB/s` (`1T` / `2T` Read) | **`DP-1` OFF cuts MDSS DMA `-51.7%`: `+36.3%` 4T DRAM & `+3.59%` 3DMark Physics (`-1.9 °C`)!** |
+| **LPDDR4X-1804 DRAM `4 MB DC ZVA` / `4T` Read & Write (Dual ON)** | **`13.30 GB/s`** (`92.1%` wire peak) · **`10.38` R / `11.97` W** | `10.13` 1T / `8.25` 4T Copy (Dual ON vs `8.31` 1-screen = `0.7%`) | **Hardware `1804.8 MHz` BIMC ceiling saturated; zero dual-screen DRAM choke!** |
 
 ### Installed Steam Showcase, Native Recompiled Port & Flagship Emulators (`Balanced` vs. `Max Performance`)
 

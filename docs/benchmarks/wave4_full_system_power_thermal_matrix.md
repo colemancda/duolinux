@@ -77,7 +77,7 @@ Continuous full-SoC ARM64EC 3D load (`duobench_d3d11_x64` `1200×675` `10p`, `~9
 
 ---
 
-## 5. Daily-Driver Polish, Zero-Idle Cemuhook DSU IMU & `DP-1` Single-Screen DRAM A-B-A (`2026-12-16`)
+## 5. Daily-Driver Polish, Zero-Idle Cemuhook DSU IMU & Dual-Screen Forensic DRAM/Thermal Fix (`2026-12-16`)
 
 Full machine-readable audit in [`wave4_daily_driver_imu_dp1_audit.json`](wave4_daily_driver_imu_dp1_audit.json) (`0` GPU/SMMU/ADSP faults, `duo-health-check.sh PASS=23 WARN=0 FAIL=0`):
 
@@ -86,16 +86,7 @@ Full machine-readable audit in [`wave4_daily_driver_imu_dp1_audit.json`](wave4_d
    - **Live E2E Verified:** **`0.00 ctx/s`** (`0` context switches over 3 s) before and after client disconnect (auto-closes `QMI8658` sensors 5 s after last subscriber leaves), **`18.8 Hz`** active DSU motion stream (`|a| = 0.977 g`, idle gyro noise `0.00–0.06 °/s`), pre-wired into **Dolphin** (`DSUClient.ini`) and **Azahar** (`qt-config.ini` `engine:cemuhookudp`).
 2. **Wave 4 Live Audit of All 10 DuoStack Apps + 3.5 mm PipeWire/UCM2 (`10/10 PASS`):**
    - Verified every app live on Kernel `7.3.8` + `Mesa 26.3.2-w4` with **`0` QML/GL/Wayland errors** and **`0` faults**: `DuoFin` (`99.65 MiB` PSS), `DuoTube` (`127.46`), `DuoBooks` (`43.93`), `DuoManga` (`74.00`), `DuoRead` (`105.48`), `DuoSpot` (`43.20`), `DuoRetroid` (`77.59`), `DuoSteam` (`63.73`), `DuoSetup` (`37.95`), and `DuoLite Control` (`/usr/local/bin/duo-controller`, `30.28 MiB` PSS). Confirmed PipeWire `effect_input.speaker_loudness` (`0` ERR, `0.0us` idle) and `wcd937x` `RX_HPH` / `AW88166` controls intact.
-3. **SM6125 DRAM Ceiling Audit & `DP-1` OFF A-B-A (`duo-gamemode --single-screen`):**
-   - **Silicon Ceiling:** SM6125 RPM firmware hard-clamps single-channel LPDDR4X BIMC at `1804.8 MHz` (`14.4384 GB/s` theoretical wire peak), and DuoLinux already saturates **`92.1%` (`13.30 GB/s`)** via `4 MB DC ZVA` (`mTHP` hit rates `99.53% / 96.69% / 86.0%`, ZRAM `3.57:1`).
-   - **Real Remaining Win — Relieving MDSS Dual-Display DMA Arbitration:** Disabling `DP-1` during single-screen workloads halves real-time display scanout DMA (`qxm_mdp0` `1,270,761 → 613,992 kB/s`, `-51.7%` idle / `-28.8%` 3D gaming), lifting **4-thread DRAM Copy by `+36.3%` (`6.81 → 9.28 GB/s`)** and **1-thread Copy by `+8.3%` (`8.92 → 9.66 GB/s`)**.
-   - **Strict `3DMark Ice Storm` (Balanced) A-B-A (`DP-1 ON` → `OFF` → `ON`, `<= 58 °C` cooldown):**
-
-| Metric (`3DMark Ice Storm`, Balanced) | `A1` (`DP-1 ON`) | **`B` (`DP-1 OFF`)** | `A2` (`DP-1 ON`) | `B vs. A Mean` |
-|---|---:|---:|---:|---|
-| **Overall Score** | `13,426` | **`13,611`** | `13,411` | **`+192.5 pts (+1.43%)`** |
-| **Graphics Score** (`GT1 / GT2 FPS`) | `13,514` (`59.83 / 57.72`) | **`13,605` (`60.03 / 58.31`)** | `13,474` (`59.54 / 57.66`) | **`+111.0 pts (+0.82% · GT2 +1.08%)`** |
-| **Physics Score** (`4× A73 FPS`) | `13,130` (`41.69`) | **`13,636` (`43.29`)** | `13,198` (`41.90`) | **`+472.0 pts (+3.59%!!)`** |
-| **Peak SoC Temp / Median `qxm_mdp0`** | `81.2 °C` / `1,270,761 kB/s` | **`79.3 °C` / `905,071 kB/s`** | `81.2 °C` / `1,270,761 kB/s` | **`-1.9 °C` · `-28.8%` MDSS DMA** (+ `-1.22..1.49 W` power) |
-
-   - **Wired Opt-In Globally ([`toolkit/gaming/duo-gamemode`](../../toolkit/gaming/duo-gamemode)):** Added `--single-screen` (or `DUO_GAMEMODE_SINGLE_SCREEN=1`, default `0` so dual-screen DS/3DS/companion apps stay untouched) which blanks `DP-1` for the duration of a single-screen game and restores exact dual-screen layout (`DSI-1` priority 1 `0,0 1200×675` + `DP-1` priority 2 `0,675 800×600`) via `EXIT`/`INT`/`TERM` trap (verified live).
+3. **SM6125 DRAM Forensic Audit & Real Dual-Screen Root-Cause Fix (Both Screens Stay ON!):**
+   - **DRAM Silicon Ceiling Verified:** SM6125 RPM firmware hard-clamps single-channel LPDDR4X BIMC at `1804.8 MHz` (`14.4384 GB/s` wire peak). Both `apps_proc` (`14,438,400/7,219,200`) and `5900000.gpu` (`7,216,000 / 4 B ebi = 1804.0 MHz`) already hit 100% of hardware BIMC, achieving **`13.30 GB/s` (`92.1%` wire peak)** on `4 MB DC ZVA`, **`11.97 GB/s`** 4T write, **`10.38 GB/s`** 4T read, and `mTHP` hit rates of `99.53% / 96.69% / 86.0%`. Properly A73-pinned 4-thread DRAM copy with **both screens ON vs. `DP-1` OFF** is **`8.25` vs. `8.31 GB/s`** (**only `0.7%` difference** — DPU UBWC `sspp_9` scanout is **not** a DRAM bottleneck, and toggling DPU `disable_danger` `0/1` changes 4T copy by `< 0.2%`).
+   - **Real Dual-Screen Bug Found & Fixed ([`duo-brightness-guard.cpp`](../../tools/duo-daemons/duo-brightness-guard.cpp), [`duo-lid.cpp`](../../tools/duo-daemons/duo-lid.cpp)):** Forensic `pm_genpd_summary` / `regulator_summary` / PMI632 backlight sweeps revealed why dual-screen gaming ran hotter and dipped A73 clocks by `-60 MHz` in Balanced mode: while `DP-1`'s physical 1-lane HBR1 (`270 MHz`) WL818S bridge + `VDD_CX = 128 (SVS)` is fixed board hardware (`~1.44 W` at `BL=0`), **`serial0-0` (bottom panel backlight) was stuck at `255/255` (`100%` max blast)** on cold boot and after every lid open (`duo-lid.cpp` hardcoded `"255"`), dumping **`~0.80 W`** of avoidable waste heat while `DSI-1` sat at `47/255` (`18%`).
+   - **Verified Fix (Both Screens ON, `DSI-1=47` + `serial0-0=47`):** Syncing `serial0-0` to `DSI-1` on startup in `duo-brightness-guard` (while cutting idle polling wakeups **`-67%`**, `1 s → 3 s`) and preserving saved top/bottom brightness in `duo-lid` cut idle board power **`-22.2%`** (`~0.80 W`) and restored **`+57 MHz`** of Balanced A73 Physics headroom (`1879 → 1936 MHz`) + **`+2.99%` `3DMark Ice Storm` `GT2`** (`82.37 → 84.83 FPS` temp-matched under pure `winewayland.drv`, `Physics 13,476–13,749`) **with both screens fully active**.

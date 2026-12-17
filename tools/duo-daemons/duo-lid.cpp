@@ -1,5 +1,6 @@
 // Suspend when the lid is genuinely closed (2s dwell debounce over SW_LID).
 
+#include <algorithm>
 #include <cerrno>
 #include <csignal>
 #include <cstdio>
@@ -9,6 +10,7 @@
 #include <filesystem>
 #include <fstream>
 #include <linux/input.h>
+#include <optional>
 #include <poll.h>
 #include <sstream>
 #include <string>
@@ -88,20 +90,49 @@ int switchClosed(int fd) {
     return static_cast<int>(buf[0] & 1u);
 }
 
+std::optional<int> readInt(const char *path) {
+    std::ifstream in(path);
+    if (!in)
+        return std::nullopt;
+    int v = 0;
+    if (!(in >> v))
+        return std::nullopt;
+    return v;
+}
+
 void writeQuiet(const char *path, const char *val) {
     std::ofstream out(path);
     if (out)
         out << val;
 }
 
+int gSavedTopBrightness = 150;
+int gSavedBotBrightness = 0;  // 0 = match top / saved /run/duo-bottom-level
+
 void blank(bool writeOff) {
+    std::error_code ec;
     if (writeOff) {
+        if (auto top = readInt("/sys/class/backlight/backlight/brightness"); top && *top >= 30)
+            gSavedTopBrightness = std::clamp(*top, 30, 255);
+        if (!fs::exists("/run/duo-bottom-off", ec)) {
+            if (auto saved = readInt("/run/duo-bottom-level"); saved && *saved >= 30)
+                gSavedBotBrightness = std::clamp(*saved, 30, 255);
+            else if (auto bot = readInt("/sys/class/backlight/serial0-0/brightness"); bot && *bot >= 30)
+                gSavedBotBrightness = std::clamp(*bot, 30, 255);
+        }
         runExec({"systemctl", "stop", "duo-brightness-guard"});
         writeQuiet("/sys/class/backlight/backlight/brightness", "0");
         writeQuiet("/sys/class/backlight/serial0-0/brightness", "0");
     } else {
-        writeQuiet("/sys/class/backlight/backlight/brightness", "150");
-        writeQuiet("/sys/class/backlight/serial0-0/brightness", "255");
+        const std::string topStr = std::to_string(std::clamp(gSavedTopBrightness, 30, 255));
+        writeQuiet("/sys/class/backlight/backlight/brightness", topStr.c_str());
+        if (!fs::exists("/run/duo-bottom-off", ec)) {
+            int botTarget = gSavedBotBrightness > 0 ? gSavedBotBrightness : gSavedTopBrightness;
+            if (auto saved = readInt("/run/duo-bottom-level"); saved && *saved >= 30)
+                botTarget = *saved;
+            const std::string botStr = std::to_string(std::clamp(botTarget, 30, 255));
+            writeQuiet("/sys/class/backlight/serial0-0/brightness", botStr.c_str());
+        }
         runExec({"systemctl", "start", "duo-brightness-guard"});
     }
 }

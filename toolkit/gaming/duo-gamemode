@@ -7,19 +7,12 @@
 #   - performance: A73 2016 MHz,     GPU HW_MAX (950/980/1050 MHz),   Max Override fan (explicit opt-in via --max or profile, uclamp_min=512)
 #
 # Usage:
-#   duo-gamemode [--no-boost | --max | --quiet | --balanced] [--single-screen] <command> [args...]
+#   duo-gamemode [--no-boost | --max | --quiet | --balanced] <command> [args...]
 #   duo-gamemode --status
-#
-# Opt-in Single-Screen Gaming Boost (--single-screen or DUO_GAMEMODE_SINGLE_SCREEN=1):
-#   Disables DP-1 (bottom 4:3 panel) while the single-screen game runs and restores exact
-#   dual-screen layout on exit/signal. Cuts MDSS real-time DMA by 29-52%, lifting 4-thread
-#   DRAM copy by +36.3% (6.81 -> 9.28 GB/s), 3DMark Ice Storm Physics by +3.59%, and saving
-#   ~1.2-1.5 W of battery draw. Default is OFF (0) so dual-screen DS/3DS/companion apps stay intact.
 set -euo pipefail
 
 BOOST=1
 PROFILE_FLAG="${DUO_GAMEMODE_PROFILE:-}"
-SINGLE_SCREEN="${DUO_GAMEMODE_SINGLE_SCREEN:-0}"
 
 if [ "${1:-}" = "--status" ]; then
     GPU_POLL_VAL="$(cat /sys/class/devfreq/5900000.gpu/polling_interval 2>/dev/null || echo n/a)"
@@ -37,15 +30,13 @@ while [ $# -gt 0 ]; do
         --max|--performance) PROFILE_FLAG="performance"; shift ;;
         --quiet)    PROFILE_FLAG="quiet"; shift ;;
         --balanced) PROFILE_FLAG="balanced"; shift ;;
-        --single-screen) SINGLE_SCREEN=1; shift ;;
-        --dual-screen)   SINGLE_SCREEN=0; shift ;;
         --)         shift; break ;;
         *)          break ;;
     esac
 done
 
 if [ $# -lt 1 ]; then
-    echo "Usage: duo-gamemode [--no-boost | --max | --quiet | --balanced] [--single-screen] <emulator-command> [args...]" >&2
+    echo "Usage: duo-gamemode [--no-boost | --max | --quiet | --balanced] <emulator-command> [args...]" >&2
     exit 2
 fi
 
@@ -62,30 +53,7 @@ export FEX_DISABLETELEMETRY="${FEX_DISABLETELEMETRY:-1}"
 
 HELPER="/usr/local/sbin/duo-gamemode-ctl"
 BOOSTED=0
-DP1_DISABLED_BY_US=0
-
-_duo_kscreen() {
-    command -v kscreen-doctor >/dev/null 2>&1 || return 1
-    if [ "$(id -u)" -eq 0 ]; then
-        sudo -u duo env XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0 QT_QPA_PLATFORM=wayland \
-            kscreen-doctor "$@"
-    else
-        [ -n "${WAYLAND_DISPLAY:-}" ] || return 1
-        QT_QPA_PLATFORM=wayland kscreen-doctor "$@"
-    fi
-}
-
 cleanup() {
-    if [ "$DP1_DISABLED_BY_US" -eq 1 ]; then
-        _duo_kscreen \
-            output.DP-1.enable \
-            output.DP-1.mode.2 \
-            output.DP-1.position.0,675 \
-            output.DP-1.scale.1.6 \
-            output.DP-1.rotation.none \
-            output.DSI-1.priority.1 \
-            output.DP-1.priority.2 >/dev/null 2>&1 || true
-    fi
     if [ "$BOOSTED" -eq 1 ]; then
         if [ "$(id -u)" -eq 0 ]; then
             "$HELPER" off >/dev/null 2>&1 || true
@@ -95,14 +63,6 @@ cleanup() {
     fi
 }
 trap cleanup EXIT INT TERM
-
-if [ "$SINGLE_SCREEN" = "1" ] || [ "$SINGLE_SCREEN" = "true" ]; then
-    if _duo_kscreen -o 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g' | awk '/Output:.*DP-1/{f=1;next} /Output:/{f=0} f && $1=="enabled"{found=1;exit} END{exit !found}'; then
-        if _duo_kscreen output.DP-1.disable >/dev/null 2>&1; then
-            DP1_DISABLED_BY_US=1
-        fi
-    fi
-fi
 
 ON_SUBCMD="on"
 case "$PROFILE_FLAG" in
