@@ -22,9 +22,11 @@ elif [ -z "${TU_DEBUG:-}" ] || [ "${TU_DEBUG}" = "noconform" ]; then
     export TU_DEBUG="noconform,sysmem"
 fi
 export MESA_VK_ENABLE_SUBMIT_THREAD="${MESA_VK_ENABLE_SUBMIT_THREAD:-false}"
-# Phase B verified PS2 winners: Mesa Turnip Patch 0007 guarded FP16 FS (+3.6% DC 2x, -8.5% norm GPU DoC 1x)
+# Phase B / Wave 5 verified PS2 winners: Mesa Turnip Patch 0007 guarded FP16 FS (+3.6% DC 2x, -8.5% norm GPU DoC 1x),
+# Wave 5 Mesa 0011 lossless A610 ir3_sched pressure-aware scheduling (+0.88% DoC 1x on top of ARMSX2 W5 PGO+ext-tsp),
 # + zero-flush coherent UMA stream ring (+3.9% DC 2x, -9.2% SD DoC 1x); combined +6.5% DC 2x, -8 PWM, -13% CPU.
 export DUO_TU_FP16_FS="${DUO_TU_FP16_FS:-1}"
+export DUO_TU_IR3_SCHED_PRESSURE="${DUO_TU_IR3_SCHED_PRESSURE:-2}"
 export DUO_ARMSX2_UMA_RING="${DUO_ARMSX2_UMA_RING:-1}"
 export DUO_ARMSX2_TURNIP_IA_BATCH="${DUO_ARMSX2_TURNIP_IA_BATCH:-2}"
 export MESA_SHADER_CACHE_MAX_SIZE="${MESA_SHADER_CACHE_MAX_SIZE:-2G}"

@@ -2631,8 +2631,10 @@ else
         if [ "${RENV["DUO_TU_FP16_FS"]}" != "0" ]; then
             RENV["DUO_TU_FP16_MIN_WAVES"]="${DUO_TU_FP16_MIN_WAVES:-3}"
         fi
+        RENV["DUO_TU_IR3_SCHED_PRESSURE"]="${DUO_TU_IR3_SCHED_PRESSURE:-2}"
     fi
     RENV["DUO_FEX_A73_FP_MODE"]="${DUO_FEX_A73_FP_MODE:-3}"
+    RENV["DUO_FEX_A73_W5"]="${DUO_FEX_A73_W5:-2}"
     RENV["WINEDEBUG"]="${WINEDEBUG:--all}"
     RENV["WINEPREFIX"]="$PREFIX"
     RENV["DXVK_LOG_LEVEL"]="${DXVK_LOG_LEVEL:-warn}"

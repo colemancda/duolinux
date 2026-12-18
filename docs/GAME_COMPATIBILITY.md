@@ -1,6 +1,6 @@
 # Verified Game Compatibility & Performance Matrix
 
-> **Summary:** **59 hardware-tested titles** (**73 verified scene & preset runs** — `38` 🟢 Locked · `2` 🔵 Near-Locked · `12` 🟡 Playable · `12` 🔴 Partial · `9` ⚫ Unplayable; **`28` matched `Balanced` vs. `Max Performance` runs**, updated `2026-12-14`) across **Steam / PC**, **Recompiled Native Ports**, and **9 consoles** (`SNES`, `GBA`, `NDS`, `PS1`, `PSP`, `3DS`, `GameCube`, `Wii`, `PS2`).
+> **Summary:** **59 hardware-tested titles** (**73 verified scene & preset runs** — `38` 🟢 Locked · `3` 🔵 Near-Locked · `11` 🟡 Playable · `12` 🔴 Partial · `9` ⚫ Unplayable; **`28` matched `Balanced` vs. `Max Performance` runs**, updated `2026-12-17`) across **Steam / PC**, **Recompiled Native Ports**, and **9 consoles** (`SNES`, `GBA`, `NDS`, `PS1`, `PSP`, `3DS`, `GameCube`, `Wii`, `PS2`).
 >
 > **Scope & Test Conditions:** Real, player-controlled in-game gameplay only — no title screens or menus. Default baseline is **DuoLinux Balanced Mode** (quiet fan cap `PWM ≤ 80`, `1804.8/950 MHz` sustained), paired side-by-side with **Max Performance Mode** (`2016/950 MHz` locked, unlocked fan `PWM > 80`) across all installed Steam showcase titles, Recompiled Ports, and flagship console emulators (`0` GPU/SMMU faults, `0` PipeWire audio xruns). Rows showing `—` in **Max Perf FPS** were measured during our **Balanced Mode library sweep** (`PWM ≤ 80`, deleted after testing) — Max Performance figures are never estimated or fabricated. `pct_of_target` in CSV/JSON is capped at `100.0%` when `avg_fps ≥ target_fps`.
 >
@@ -31,8 +31,8 @@
 | **Slay the Spire** | Steam | Act 1 Floor 1 Combat (Ironclad vs. Cultist) | 675p (60 Hz Lock) | **60.78** (60) | **58.84** (`PWM 74`) | 55.98 | 1.88 ms | 🟢 Locked | 2026-12-10 |
 | **Brotato** | Steam | Wave 3 Swarm Arena Combat | 1080p (60 Hz Lock) | **62.46** (60) | **57.94** (`PWM 73`) | 53.55 | 2.45 ms | 🟢 Locked | 2026-12-10 |
 | **CrossCode** | Steam | Hideout Entrance (Night Traversal & Effects) | 675p (60 Hz) | **59.61** (60) | **59.62** (`PWM 93`) | 48.62 | 0.51 ms | 🟢 Locked | 2026-12-10 |
-| **Final Fantasy VI Pixel Remaster** | Steam | Narshe Town (Standing) | 540p → 1080p | **53.01** (60) | **55.65** (`PWM 77`) | 46.50 | 1.20 ms | 🟡 Playable | 2026-12-14 |
-| **Final Fantasy VI Pixel Remaster** | Steam | Narshe Town (Walking) | 540p → 1080p | **49.79** (60) | **49.50** (`PWM 83`) | 24.42 | 3.21 ms | 🟡 Playable | 2026-12-14 |
+| **Final Fantasy VI Pixel Remaster** | Steam | Narshe Town (Standing) | 540p → 1080p | **54.22** (60) | **53.76** (`PWM 77`) | 45.63 | 1.09 ms | 🔵 Near-Locked | 2026-12-17 |
+| **Final Fantasy VI Pixel Remaster** | Steam | Narshe Town (Walking) | 540p → 1080p | **51.12** (60) | **53.81** (`PWM 83`) | 15.02 | 6.43 ms | 🟡 Playable | 2026-12-17 |
 | **Final Fantasy VI Pixel Remaster** | Steam | Narshe ATB Guard Combat | 540p → 1080p | **42.14** (60) | — | 30.32 | 4.10 ms | 🟡 Playable | 2026-12-07 |
 | **Crypt of the NecroDancer** | Steam | Zone 1-1 Crypt Dungeon (Active Rhythm Combat) | 1080p (60 Hz) | **60.26** (60) | — | 56.64 | 0.27 ms | 🟢 Locked | 2026-12-08 |
 | **Ara Fell: Enhanced Edition** | Steam | Ancient Ruins (Active Exploration) | 1080p (60 Hz) | **59.45** (60) | — | 51.74 | 0.76 ms | 🟢 Locked | 2026-12-08 |
@@ -116,7 +116,7 @@
 | **Dark Cloud** | PS2 | Norune Village 3D (Open-World Running) | 1× Native | **59.78** (60) | **59.70** (`PWM 98`) | 56.10 | 0.36 ms | 🟢 Locked | 2026-12-10 |
 | **Dark Cloud** | PS2 | Norune Village 3D (Open-World Running) | 1.5× HD QSEED3 | **49.80** (60) | **50.58** (`PWM 103`) | 30.82 | 3.88 ms | 🟡 Playable | 2026-12-13 |
 | **Dark Cloud** | PS2 | Norune Village 3D (Open-World Running) | 2× HD | **46.29** (60) | **46.37** (`PWM 96`) | 29.30 | 5.18 ms | 🟡 Playable | 2026-12-13 |
-| **Dirge of Cerberus: Final Fantasy VII** | PS2 | Chapter 1 Kalm Rooftop 3D Action | 1× Native | **40.33** (60) | **40.59** (`PWM 121`) | 29.37 | 2.25 ms | 🟡 Playable | 2026-12-13 |
+| **Dirge of Cerberus: Final Fantasy VII** | PS2 | Chapter 1 Kalm Rooftop 3D Action | 1× Native | **42.25** (60) | **40.59** (`PWM 121`) | 29.37 | 2.25 ms | 🟡 Playable | 2026-12-17 |
 
 *Notes:*
 - **Matched `Balanced` vs. `Max Performance` Scaling (`fd48507`, `2026-12-10`):** Zero GPU/SMMU faults and `0` PipeWire audio xruns across all matched console runs. Max Performance (`2016/950 MHz` locked) delivers real measurable gains on CPU-heavy multi-core emulators — **PS2 *Dark Cloud* `2×` HD `+11.3%` (`47.86 → 53.27 avg`, `med 49.42 → 55.60`)**, **PS2 *Dirge of Cerberus* `1×` `+2.7%` (`37.65 → 38.68 avg`, `med 38.16 → 39.48`)**, **3DS *RE Revelations* `1×` `+6.4%` (`32.20 → 34.27 avg`)**, and tighter 1% lows/pacing on **Wii *Radiant Dawn*** (`46.37 → 49.30`), **3DS *Bravely Default* `2×`** (`SD 9.52 → 7.85 ms`), and **PS Vita `2×`** (`60.00` locked, `SD 0.119 → 0.063 ms`, `-47%`). GPU-bound and VSync-locked workloads (*Wind Waker* `1×`/`1.5×`/`2×`, *Twilight Princess* `1×`/`2×`, *Dark Cloud* `1×`, *RE Rev* `2×`, *PSP Miku* `4×`, *PS1 Vagrant Story* `4×`, *NDS DQ9*) achieve identical FPS in Balanced Mode while running `11–43 PWM` quieter.

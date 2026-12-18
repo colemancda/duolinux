@@ -186,6 +186,16 @@ if [ -f "$UPSTREAM_ROLLUP_PATCH" ] && ! grep -q 'DUO_TU_MAX_SAMPLER_PRELOAD' src
     echo "Applying $UPSTREAM_ROLLUP_PATCH..."
     patch -p1 < "$UPSTREAM_ROLLUP_PATCH"
 fi
+WAVE4_PATCH="$REPO/patches/mesa/0010-turnip-a610-wave4-silicon-frontier-$VER.patch"
+if [ -f "$WAVE4_PATCH" ] && ! grep -q 'DUO_TU_FP16_MIN_WAVES' src/freedreno/ir3/ir3_shader.c; then
+    echo "Applying $WAVE4_PATCH..."
+    patch -p1 < "$WAVE4_PATCH"
+fi
+WAVE5_PATCH="$REPO/patches/mesa/0011-turnip-a610-wave5-sam-f16-and-ir3.patch"
+if [ -f "$WAVE5_PATCH" ] && ! grep -q 'DUO_TU_IR3_SCHED_PRESSURE' src/freedreno/ir3/ir3_sched.c; then
+    echo "Applying $WAVE5_PATCH..."
+    patch -p1 < "$WAVE5_PATCH"
+fi
 
 # Mesa 26.3+ requires newer build-time wayland-protocols XML definitions than
 # Debian 13 trixie (1.44). wayland-protocols is pure build-time XML compiled by

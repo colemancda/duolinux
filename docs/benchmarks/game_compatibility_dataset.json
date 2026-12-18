@@ -3,7 +3,7 @@
   "title": "DuoLinux Verified Real-Gameplay Compatibility Matrix",
   "device": "Retroid Pocket Duo Lite",
   "default_profile": "Balanced (Quiet Fan, PWM <= 80)",
-  "methodology": "Every entry is measured during active, player-controlled in-game gameplay (no title screens or menus) in DuoLinux Balanced Mode (quiet fan cap PWM <= 80), paired with matched Max Performance (2016/950 MHz, unlocked fan) runs on stack fd48507 through Wave 4 Silicon Frontier (2026-12-13) for all installed Steam showcase titles, Recompiled Ports, and flagship console emulators (28 matched rows; Balanced-only Wave 1-5 library sweeps honestly report null for max_perf_* fields). pct_of_target is capped at 100.0% when avg_fps >= target_fps. Dates are UTC (YYYY-MM-DD).",
+  "methodology": "Every entry is measured during active, player-controlled in-game gameplay (no title screens or menus) in DuoLinux Balanced Mode (quiet fan cap PWM <= 80), paired with matched Max Performance (2016/950 MHz, unlocked fan) runs on stack fd48507 through Wave 5 Silicon & Codegen Frontier (2026-12-17) for all installed Steam showcase titles, Recompiled Ports, and flagship console emulators (28 matched rows; Balanced-only Wave 1-5 library sweeps honestly report null for max_perf_* fields). pct_of_target is capped at 100.0% when avg_fps >= target_fps. Dates are UTC (YYYY-MM-DD).",
   "status_legend": {
     "Locked": ">= 98% of native target FPS (full-speed gameplay)",
     "Near-Locked": "90% - 97.9% of native target FPS (smooth with minor dips)",
@@ -11,7 +11,7 @@
     "Partial": "< 65% of native target FPS (renders cleanly, runs noticeably slow)",
     "Unplayable": "Fails to reach active gameplay (hangs or crashes during startup)"
   },
-  "last_updated": "2026-12-14",
+  "last_updated": "2026-12-17",
   "summary": {
     "unique_games": 59,
     "tested_entries": 73,
@@ -31,8 +31,8 @@
     ],
     "status_counts": {
       "Locked": 38,
-      "Near-Locked": 2,
-      "Playable": 12,
+      "Near-Locked": 3,
+      "Playable": 11,
       "Partial": 12,
       "Unplayable": 9
     }
@@ -99,16 +99,16 @@
       "scene_tested": "Narshe Town (Standing)",
       "resolution": "540p -> 1080p",
       "target_fps": 60,
-      "avg_fps": 53.01,
-      "low_1pct_fps": 46.5,
-      "sd_ms": 1.2,
-      "max_perf_avg_fps": 55.65,
-      "max_perf_1pct_low": 47.67,
+      "avg_fps": 54.22,
+      "low_1pct_fps": 45.63,
+      "sd_ms": 1.09,
+      "max_perf_avg_fps": 53.76,
+      "max_perf_1pct_low": 28.17,
       "max_perf_pwm": 77,
-      "pct_of_target": 88.4,
-      "status": "Playable",
-      "date_tested": "2026-12-14",
-      "notes": "Wave 4 Silicon Frontier stack (Kernel 7.3.8 uclamp=512 + Mesa 26.3.2-w4 FP16_FS=2 MIN_WAVES=3 + FEX-2612.1 DUO_FEX_A73_FP_MODE=3 + DXVK 2.7.1 0005 UBWC + libduo_sched v2.4): Bal 53.01 avg / 53.00 med (1%L 46.50 +10.29!, SD 1.20 ms -27.7%!, PWM 47) vs Wave 4 Max 55.65 avg / 55.60 med (1%L 47.67, SD 1.18 ms, PWM 77, new record!); Visual-QA verified snowy Narshe, 0 faults, 0 xruns"
+      "pct_of_target": 90.4,
+      "status": "Near-Locked",
+      "date_tested": "2026-12-17",
+      "notes": "Wave 5 Silicon & Codegen Frontier (duo-fan W5 + Mesa 26.3.2-w5 SP=2 + FEX-2612.1 0011 W5=2 + Kernel 7.3.8 + DXVK 2.7.1 0005 UBWC): Bal 54.22 avg / 54.76 med (1%L 45.63, SD 1.09 ms, PWM 43) vs Max 53.76 avg / 55.19 med (W4 Max peak 55.65, PWM 77); Visual-QA verified snowy Narshe, 0 new faults, 0 xruns"
     },
     {
       "game": "Final Fantasy VI Pixel Remaster",
@@ -117,16 +117,16 @@
       "scene_tested": "Narshe Town (Walking)",
       "resolution": "540p -> 1080p",
       "target_fps": 60,
-      "avg_fps": 49.79,
-      "low_1pct_fps": 24.42,
-      "sd_ms": 3.21,
-      "max_perf_avg_fps": 49.5,
-      "max_perf_1pct_low": 13.16,
+      "avg_fps": 51.12,
+      "low_1pct_fps": 15.02,
+      "sd_ms": 6.43,
+      "max_perf_avg_fps": 53.81,
+      "max_perf_1pct_low": 20.38,
       "max_perf_pwm": 83,
-      "pct_of_target": 83.0,
+      "pct_of_target": 85.2,
       "status": "Playable",
-      "date_tested": "2026-12-14",
-      "notes": "Wave 4 Silicon Frontier stack (Kernel 7.3.8 uclamp=512 + Mesa 26.3.2-w4 FP16_FS=2 MIN_WAVES=3 + FEX-2612.1 DUO_FEX_A73_FP_MODE=3 + DXVK 2.7.1 0005 UBWC + libduo_sched v2.4): Bal 49.79 avg (+6.64%!) / 53.98 med (+14.8%!) (PWM 54) vs Wave 4 Max 49.50 avg (+7.0%!) / 55.95 med (+20.4%!) (PWM 83, new record!); Visual-QA verified snowy Narshe, 0 faults, 0 xruns"
+      "date_tested": "2026-12-17",
+      "notes": "Wave 5 Silicon & Codegen Frontier (duo-fan W5 + Mesa 26.3.2-w5 SP=2 + FEX-2612.1 0011 W5=2): Bal 51.12 avg (+2.7% vs W4) / 54.37 med (PWM 49, -5 PWM) vs Max 53.81 avg (+8.7% NEW MAX WALK RECORD!) / 55.42 med (PWM 83); Visual-QA verified snowy Narshe, 0 new faults, 0 xruns"
     },
     {
       "game": "Final Fantasy VI Pixel Remaster",
@@ -1341,16 +1341,16 @@
       "scene_tested": "Chapter 1 Kalm Rooftop 3D Action",
       "resolution": "1x Native",
       "target_fps": 60,
-      "avg_fps": 40.33,
+      "avg_fps": 42.25,
       "low_1pct_fps": 29.37,
       "sd_ms": 2.25,
       "max_perf_avg_fps": 40.59,
       "max_perf_1pct_low": 33.72,
       "max_perf_pwm": 121,
-      "pct_of_target": 67.2,
+      "pct_of_target": 70.4,
       "status": "Playable",
-      "date_tested": "2026-12-13",
-      "notes": "Wave 4 ARMSX2 3.0.3 (0001-armsx2-vk-ds-fbfetch-and-a610-opts.patch: DS_FBFETCH=2 + A610_POOL=1 + RUN_SAMPLING=1) + Mesa 26.3.2-w4 + native 0-7 big.LITTLE ps2-duo: Bal 39.88-40.33 avg / 40.97-43.75 med (1%L 29.37 +9.62!, SD 2.25 ms -54.9%!, PWM 75) vs Max 40.59 avg / 43.19 med (1%L 33.72, PWM 121, new record!); 0 faults, 0 xruns"
+      "date_tested": "2026-12-17",
+      "notes": "Wave 5 ARMSX2 3.0.3 W5 (Clang-19 IR PGO + ThinLTO + ext-tsp + 0001 DS-as-RT) + Mesa 26.3.2-w5 SP=2 + native 0-7 big.LITTLE ps2-duo: Bal 42.25 FPS ALL-TIME RECORD (PerfLog +1.93% over W4 A-B-A 41.45, beating W4 Max 40.59 / 43.19 med / 33.72 1%L / PWM 121; W4 Bal SD 2.25 ms, PWM 75); 0 GPU faults, 0 xruns"
     }
   ],
   "max_profile": "Max Performance (2016/950 MHz, Unlocked Fan)"

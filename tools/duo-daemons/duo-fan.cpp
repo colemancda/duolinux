@@ -469,27 +469,48 @@ public:
         pendingSince_ = 0.0;
     }
 
-    int update(double emaC, double now, const ProfileCfg &cfg) {
+    int update(double emaC, double now, const ProfileCfg &cfg, double batteryC = -1.0) {
         const int nSteps = static_cast<int>(cfg.softSteps.size());
         if (!cfg.softDvfsEnabled || nSteps == 0) {
             reset();
             return 0;
         }
 
+        // Chassis-aware thermal headroom for Balanced mode:
+        // When the battery/chassis is genuinely cool (<40 C), allow up to +3.0 C extra
+        // junction headroom on CPU-first L1 (76 -> 79 C) and +2.0 C on L2 (80 -> 82 C)
+        // while tapering linearly to 0.0 C by 41.0 C. L3/L4, 85 C safety overdrive,
+        // 95 C failsafe, and the PWM <= 80 zero-whine acoustic cap remain unchanged.
+        double coolFrac = 0.0;
+        if (cfg.name == "balanced" && batteryC > 0.0 && batteryC < 41.0) {
+            coolFrac = std::clamp((41.0 - batteryC) / 3.0, 0.0, 1.0);
+        }
+        auto effTrigger = [&](int idx) -> double {
+            double bonus = 0.0;
+            if (idx == 0) bonus = 3.0 * coolFrac;
+            else if (idx == 1) bonus = 2.0 * coolFrac;
+            return cfg.softSteps[static_cast<size_t>(idx)].triggerC + bonus;
+        };
+        auto effRelease = [&](int idx) -> double {
+            double bonus = 0.0;
+            if (idx == 0) bonus = 3.0 * coolFrac;
+            else if (idx == 1) bonus = 2.0 * coolFrac;
+            return cfg.softSteps[static_cast<size_t>(idx)].releaseC + bonus;
+        };
+
         if (level_ > nSteps)
             level_ = nSteps;
         int desired = level_;
         // Check upward transitions (can step up through highest crossed trigger)
         for (int idx = nSteps - 1; idx >= 0; --idx) {
-            if (emaC >= cfg.softSteps[static_cast<size_t>(idx)].triggerC) {
+            if (emaC >= effTrigger(idx)) {
                 desired = std::max(desired, idx + 1);
                 break;
             }
         }
         // Check downward transitions with per-step hysteresis
         while (desired > 0) {
-            const auto &curStep = cfg.softSteps[static_cast<size_t>(desired - 1)];
-            if (emaC <= curStep.releaseC)
+            if (emaC <= effRelease(desired - 1))
                 --desired;
             else
                 break;
@@ -511,8 +532,9 @@ public:
             }
         }
 
-        // Fast 2.0 s downshift out of L0 turbo (2016 -> L1+) prevents heatsink pre-heat overshoot during rapid ramps
-        const double reqDwell = (level_ == 0 && desired >= 1 && cfg.name == "balanced") ? 2.0 : kSoftDvfsDwellSec;
+        // Cool-chassis Balanced allows 4.0 s dwell out of L0 turbo (vs 2.0 s warm) so short bursts hold 2016 MHz
+        const double l0Dwell = (coolFrac >= 0.5) ? 4.0 : 2.0;
+        const double reqDwell = (level_ == 0 && desired >= 1 && cfg.name == "balanced") ? l0Dwell : kSoftDvfsDwellSec;
         if ((now - pendingSince_) >= reqDwell) {
             level_ = desired;
             pendingSince_ = 0.0;
@@ -553,6 +575,15 @@ public:
             if (fname.rfind("thermal_zone", 0) != 0)
                 continue;
             const std::string name = readTrimmed(ent.path() / "type");
+            if (name == "battery") {
+                int bfd = ::open((ent.path() / "temp").c_str(), O_RDONLY);
+                if (bfd >= 0) {
+                    if (batteryFd_ >= 0)
+                        ::close(batteryFd_);
+                    batteryFd_ = bfd;
+                }
+                continue;
+            }
             if (name.rfind("cpuss", 0) != 0 && name.rfind("cpu-", 0) != 0 &&
                 name.rfind("gpu", 0) != 0 && name.rfind("pm6125", 0) != 0) {
                 continue;
@@ -579,14 +610,34 @@ public:
         return best;
     }
 
+    double batteryC() const {
+        if (batteryFd_ < 0)
+            return -1.0;
+        char buf[32];
+        ssize_t n = ::pread(batteryFd_, buf, sizeof(buf) - 1, 0);
+        if (n <= 0)
+            return -1.0;
+        buf[n] = '\0';
+        char *end = nullptr;
+        long v = std::strtol(buf, &end, 10);
+        if (end == buf || v <= 0 || v > 100000)
+            return -1.0;
+        return static_cast<double>(v) / 1000.0;
+    }
+
 private:
     void closeAll() {
         for (int fd : fds_)
             ::close(fd);
         fds_.clear();
+        if (batteryFd_ >= 0) {
+            ::close(batteryFd_);
+            batteryFd_ = -1;
+        }
     }
 
     std::vector<int> fds_;
+    int batteryFd_ = -1;
     double lastScan_ = 0.0;
 };
 
@@ -788,12 +839,13 @@ int main() {
             continue;
         }
 
-        // Closed-loop Soft-DVFS thermal-power shedding ladder (quiet & balanced)
-        const int softLevel = softDvfs.update(ctrl.emaC(), now, cfg);
+        // Closed-loop chassis-aware Soft-DVFS thermal-power shedding ladder (quiet & balanced)
+        const double battC = zones.batteryC();
+        const int softLevel = softDvfs.update(ctrl.emaC(), now, cfg, battC);
         const auto [softCpuState, softGpuState] = softDvfs.statesFor(cfg, gpuDescMhz, gpuMaxState);
         if (softLevel != lastSoftLevel) {
-            std::printf("fan: soft-dvfs level=%d (cpu_state=%d gpu_state=%d) at ema=%.1fC [%s]\n",
-                        softLevel, softCpuState, softGpuState, ctrl.emaC(), cfg.name.c_str());
+            std::printf("fan: soft-dvfs level=%d (cpu_state=%d gpu_state=%d) at ema=%.1fC bat=%.1fC [%s]\n",
+                        softLevel, softCpuState, softGpuState, ctrl.emaC(), battC, cfg.name.c_str());
             std::fflush(stdout);
             lastSoftLevel = softLevel;
         }

@@ -1,0 +1,994 @@
+From: DuoLinux <duolinux@local>
+Subject: [PATCH 0011] turnip/ir3: Adreno 610 Wave 5 sam.f16, half-precision IO, and pressure-aware scheduler
+
+Three independent, runtime env-toggleable (all default OFF = 0) Adreno 610
+(256 KiB GMEM, 48 full / 96 half merged regfile) ir3/Turnip optimizations
+layered cleanly on top of Mesa 26.3.2 + DuoLinux patches 0001..0010:
+
+  - Candidate W5-1 (DUO_TU_FP16_SAM=0|1|2, default 0):
+    Promotes eligible Fragment Shader color nir_texop_tex / txb / txl
+    destinations from 32-bit float (nir_type_float32) to 16-bit float
+    (nir_type_float16) so Adreno 610 natively emits sam.f16 (and half-precision
+    prefetch when enabled) directly into hr half-registers instead of sam.f32
+    + cov.f32f16, halving texel register pressure across texture fetch latency.
+    Strict safety guards:
+      * Fragment stage ONLY; 32-bit float destination ONLY (never int/uint/bool).
+      * NEVER is_shadow, NEVER is_sparse.
+      * ONLY tex / txb / txl (never txf, txf_ms, tg4, txs, lod, query_levels, txd).
+      * ONLY 1D / 2D / 3D / Cube (including arrays; excludes BUF/RECT/MS/SUBPASS).
+      * =1 (conservative): promotes only when every use is already f2f16 /
+        f2f16_rtne / f2f16_rtz / f2fmp (16-bit) / pack_half_2x16*, single-store
+        color output (FRAG_RESULT_COLOR / DATA0..7), or mov/vecN feeding only those.
+        Closes gaps missed by upstream nir_opt_16bit_tex_image (RoundingModeRTE /
+        f2f16_rtne mismatch, direct color stores, and vec4(rgb16, a) outputs).
+      * =2 (extended): also promotes when feeding safe FP16-promotable fragment
+        math matching DUO_TU_FP16_FS=2 safety rules (rejects dependent tex/UV
+        sinks, ddx/ddy, trig, Floor/Ceil/Fract/Trunc/Round, gl_FragCoord,
+        shadow samplers, depth/stencil/smask outputs, storage/image writes,
+        int/bit casts, phi, and non-finite/out-of-range constants), placing
+        f2f32 immediately before any remaining 32-bit consumer.
+
+  - Candidate W5-2 (DUO_TU_IR3_HALF_IO=0|1, default 0):
+    Lossless Fragment Shader half-precision IO promotion in ir3_nir_post_finalize:
+      * Color outputs (FRAG_RESULT_COLOR / DATA0..7, single-store slots): marks
+        outputs whose written components all resolve to f2f32(16-bit) or exact
+        FP16-representable constants (e.g. vec4(lit_rgb16, 1.0)) as
+        medium_precision so nir_lower_mediump_io lowers SP_FS_OUTPUT_REG to hr
+        with zero precision loss and eliminates trailing cov.f16f32 instructions.
+      * Smooth/linear float32 FS inputs (load_interpolated_input): extends
+        bary.f -> hr promotion to DUO_TU_FP16_FS=0|1 shaders and mov/vecN
+        pass-throughs when every leaf use is already an FP16 downconversion.
+
+  - Candidate W5-3 (DUO_TU_IR3_SCHED_PRESSURE=0|1|2, default 0):
+    Adreno 610 (gen>=6 && reg_size_vec4<=48) pre-RA scheduler register-pressure
+    tuning in ir3_sched.c:
+      * =1: weights new_regs() by physical mergedregs size (reg_size: 2 for
+        full r, 1 for half hr instead of 1:1 reg_elems) so narrowing ops
+        (cov.f32f16, sam.f16) rank as pressure-reducing and widening ops are
+        deferred; caps outstanding (sy)/(ss) producers in should_defer() from
+        8 down to 4 to prevent in-flight texture fetches from exhausting A610's
+        48-vec4 register file.
+      * =2: tightens outstanding (sy)/(ss) cap to 3 and prefers smaller
+        live_effect in choose_instr_inc before distance tie-breaking.
+
+  - Shader/pipeline cache UUID isolation (tu_device.cc, ir3_disk_cache.cpp):
+    Hashes non-zero DUO_TU_FP16_SAM / DUO_TU_IR3_HALF_IO /
+    DUO_TU_IR3_SCHED_PRESSURE (with magic tag 0x57354455) into both Turnip's
+    Vulkan pipeline cache UUID and ir3 disk cache key so A/B runs never collide.
+
+diff --git a/src/freedreno/ir3/ir3_disk_cache.cpp b/src/freedreno/ir3/ir3_disk_cache.cpp
+index 35cb57b..31bab4c 100644
+--- a/src/freedreno/ir3/ir3_disk_cache.cpp
++++ b/src/freedreno/ir3/ir3_disk_cache.cpp
+@@ -62,6 +62,20 @@ ir3_disk_cache_init(struct ir3_compiler *compiler)
+       if (duo_w4_key[0] || duo_w4_key[1] || duo_w4_key[2])
+          _mesa_blake3_update(&ctx, duo_w4_key, sizeof(duo_w4_key));
+    }
++   {
++      /* Isolate ir3 disk cache across DuoLinux Wave 5 compiler env A/B runs */
++      const char *e_sam = getenv("DUO_TU_FP16_SAM");
++      const char *e_hio = getenv("DUO_TU_IR3_HALF_IO");
++      const char *e_sp  = getenv("DUO_TU_IR3_SCHED_PRESSURE");
++      uint32_t duo_w5_key[4] = {
++         0x57354455u,
++         (e_sam && e_sam[0] != '\0' && e_sam[0] != '0') ? (atoi(e_sam) >= 2 ? 2u : 1u) : 0u,
++         (e_hio && e_hio[0] != '\0' && e_hio[0] != '0') ? 1u : 0u,
++         (e_sp  && e_sp[0]  != '\0' && e_sp[0]  != '0') ? (atoi(e_sp)  >= 2 ? 2u : 1u) : 0u,
++      };
++      if (duo_w5_key[1] || duo_w5_key[2] || duo_w5_key[3])
++         _mesa_blake3_update(&ctx, duo_w5_key, sizeof(duo_w5_key));
++   }
+    _mesa_blake3_final(&ctx, blake3);
+ 
+    char timestamp[BLAKE3_HEX_LEN];
+diff --git a/src/freedreno/ir3/ir3_nir.c b/src/freedreno/ir3/ir3_nir.c
+index a59b630..55e34d1 100644
+--- a/src/freedreno/ir3/ir3_nir.c
++++ b/src/freedreno/ir3/ir3_nir.c
+@@ -8,6 +8,7 @@
+ 
+ #include "util/u_debug.h"
+ #include "util/u_dynarray.h"
++#include "util/half_float.h"
+ #include "util/u_math.h"
+ 
+ #include "ir3_compiler.h"
+@@ -996,6 +997,632 @@ ir3_nir_lower_io(nir_shader *s)
+ /**
+  * Late passes that need to be done after pscreen->finalize_nir()
+  */
++
++/* DuoLinux Wave 5: runtime toggles for FS sam.f16 destination promotion and
++ * lossless FS half-precision IO (both default 0 until A/B proven on A610).
++ */
++static int
++duo_tu_fp16_sam_mode(void)
++{
++   static int cached = -1;
++   if (cached < 0) {
++      const char *e = getenv("DUO_TU_FP16_SAM");
++      if (!e || e[0] == '\0' || e[0] == '0') {
++         cached = 0;
++      } else {
++         int v = atoi(e);
++         cached = (v >= 2) ? 2 : 1;
++      }
++   }
++   return cached;
++}
++
++static bool
++duo_tu_ir3_half_io_enabled(void)
++{
++   static int cached = -1;
++   if (cached < 0) {
++      const char *e = getenv("DUO_TU_IR3_HALF_IO");
++      cached = (e && e[0] != '\0' && e[0] != '0') ? 1 : 0;
++   }
++   return cached == 1;
++}
++
++/* Slot index for FS color output counting:
++ * 0 = FRAG_RESULT_COLOR, 1..8 = FRAG_RESULT_DATA0..7, multiplied by 2 for
++ * dual_source_blend_index (0 or 1) => 18 buckets total.
++ */
++#define DUO_COLOR_SLOT_COUNT 18
++
++static int
++duo_fs_color_store_bucket(nir_intrinsic_instr *intr)
++{
++   if (intr->intrinsic != nir_intrinsic_store_output)
++      return -1;
++   nir_src *off_src = nir_get_io_offset_src(intr);
++   if (!off_src || !nir_src_is_const(*off_src))
++      return -1;
++   nir_io_semantics sem = nir_intrinsic_io_semantics(intr);
++   if (sem.num_slots > 1 || sem.dual_source_blend_index > 1)
++      return -1;
++   unsigned slot = sem.location + nir_src_as_uint(*off_src);
++   int base = -1;
++   if (slot == FRAG_RESULT_COLOR)
++      base = 0;
++   else if (slot >= FRAG_RESULT_DATA0 && slot <= FRAG_RESULT_DATA7)
++      base = 1 + (int)(slot - FRAG_RESULT_DATA0);
++   else
++      return -1;
++   return base * 2 + (int)sem.dual_source_blend_index;
++}
++
++static void
++duo_count_fs_color_stores(nir_function_impl *impl,
++                          uint8_t store_counts[DUO_COLOR_SLOT_COUNT])
++{
++   memset(store_counts, 0, DUO_COLOR_SLOT_COUNT);
++   nir_foreach_block (block, impl) {
++      nir_foreach_instr (instr, block) {
++         if (instr->type != nir_instr_type_intrinsic)
++            continue;
++         nir_intrinsic_instr *intr = nir_instr_as_intrinsic(instr);
++         if (intr->intrinsic != nir_intrinsic_store_output)
++            continue;
++         int bkt = duo_fs_color_store_bucket(intr);
++         if (bkt >= 0 && store_counts[bkt] < 255)
++            store_counts[bkt]++;
++      }
++   }
++}
++
++static bool
++duo_nir_alu_is_f2f16(const nir_alu_instr *alu)
++{
++   if (alu->def.bit_size != 16)
++      return false;
++   return alu->op == nir_op_f2f16 ||
++          alu->op == nir_op_f2f16_rtne ||
++          alu->op == nir_op_f2f16_rtz ||
++          alu->op == nir_op_f2fmp;
++}
++
++static bool
++duo_nir_alu_is_copy_or_vec(const nir_alu_instr *alu)
++{
++   return alu->op == nir_op_mov ||
++          alu->op == nir_op_vec2 ||
++          alu->op == nir_op_vec3 ||
++          alu->op == nir_op_vec4;
++}
++
++static bool
++duo_nir_alu_is_pack_half_of(const nir_alu_instr *alu, const nir_def *def)
++{
++   if (alu->op == nir_op_pack_half_2x16)
++      return true;
++   if (alu->op == nir_op_pack_half_2x16_split ||
++       alu->op == nir_op_pack_half_2x16_rtz_split)
++      return alu->src[0].src.ssa == def && alu->src[1].src.ssa == def;
++   return false;
++}
++
++static bool
++duo_nir_uses_all_f2f16(nir_def *def, unsigned depth)
++{
++   if (depth == 0)
++      return false;
++   bool has_use = false;
++   nir_foreach_use_including_if (use, def) {
++      has_use = true;
++      if (nir_src_is_if(use))
++         return false;
++      nir_instr *ui = nir_src_use_instr(use);
++      if (ui->type != nir_instr_type_alu)
++         return false;
++      nir_alu_instr *alu = nir_instr_as_alu(ui);
++      if (duo_nir_alu_is_f2f16(alu))
++         continue;
++      if (duo_nir_alu_is_copy_or_vec(alu) && alu->def.bit_size == 32 &&
++          duo_nir_uses_all_f2f16(&alu->def, depth - 1))
++         continue;
++      return false;
++   }
++   return has_use;
++}
++
++static bool
++duo_nir_fp16_def_safe(nir_def *d, float max_const)
++{
++   if (!d)
++      return true;
++
++   for (unsigned c = 0; c < d->num_components; c++) {
++      nir_scalar s = nir_scalar_resolved(d, c);
++      nir_instr *si = nir_def_instr(s.def);
++      if (si->type == nir_instr_type_load_const) {
++         nir_load_const_instr *lc = nir_instr_as_load_const(si);
++         if (lc->def.bit_size == 32) {
++            float fv = fabsf(lc->value[s.comp].f32);
++            if (!isfinite(fv) || fv > max_const || (fv > 0.0f && fv < 1e-4f))
++               return false;
++         }
++      } else if (si->type == nir_instr_type_alu) {
++         nir_alu_instr *ai = nir_instr_as_alu(si);
++         if (ai->op == nir_op_i2f32 || ai->op == nir_op_u2f32)
++            return false;
++      } else if (si->type == nir_instr_type_intrinsic) {
++         nir_intrinsic_instr *ii = nir_instr_as_intrinsic(si);
++         if (ii->intrinsic == nir_intrinsic_load_frag_coord)
++            return false;
++         if (ii->intrinsic == nir_intrinsic_load_input ||
++             ii->intrinsic == nir_intrinsic_load_interpolated_input) {
++            nir_io_semantics sem = nir_intrinsic_io_semantics(ii);
++            if (sem.location == VARYING_SLOT_POS)
++               return false;
++         }
++      } else if (si->type == nir_instr_type_tex) {
++         if (nir_instr_as_tex(si)->is_shadow)
++            return false;
++      }
++   }
++
++   return true;
++}
++
++static bool
++duo_nir_alu_op_fp16_sam_safe(nir_op op)
++{
++   switch (op) {
++   case nir_op_fadd:
++   case nir_op_fsub:
++   case nir_op_fmul:
++   case nir_op_fmulz:
++   case nir_op_ffma:
++   case nir_op_ffmaz:
++   case nir_op_fdiv:
++   case nir_op_frcp:
++   case nir_op_fsqrt:
++   case nir_op_frsq:
++   case nir_op_fneg:
++   case nir_op_fabs:
++   case nir_op_fsat:
++   case nir_op_fmin:
++   case nir_op_fmax:
++   case nir_op_flrp:
++   case nir_op_fdot2:
++   case nir_op_fdot3:
++   case nir_op_fdot4:
++   case nir_op_fdot2_replicated:
++   case nir_op_fdot3_replicated:
++   case nir_op_fdot4_replicated:
++   case nir_op_fsign:
++   case nir_op_bcsel:
++   case nir_op_fcsel:
++   case nir_op_fcsel_gt:
++   case nir_op_fcsel_ge:
++   case nir_op_feq:
++   case nir_op_fneu:
++   case nir_op_flt:
++   case nir_op_fge:
++      return true;
++   default:
++      return false;
++   }
++}
++
++static bool
++duo_nir_alu_op_is_unsafe_sink(nir_op op)
++{
++   switch (op) {
++   case nir_op_fsin:
++   case nir_op_fcos:
++   case nir_op_ffloor:
++   case nir_op_fceil:
++   case nir_op_ffract:
++   case nir_op_ftrunc:
++   case nir_op_fround_even:
++   case nir_op_fmod:
++   case nir_op_frem:
++   case nir_op_f2i32:
++   case nir_op_f2u32:
++   case nir_op_f2i16:
++   case nir_op_f2u16:
++   case nir_op_f2i8:
++   case nir_op_f2u8:
++   case nir_op_iand:
++   case nir_op_ior:
++   case nir_op_ixor:
++   case nir_op_ishl:
++   case nir_op_ishr:
++   case nir_op_ushr:
++   case nir_op_pack_unorm_4x8:
++   case nir_op_pack_snorm_4x8:
++   case nir_op_pack_unorm_2x16:
++   case nir_op_pack_snorm_2x16:
++   case nir_op_unpack_unorm_4x8:
++   case nir_op_unpack_snorm_4x8:
++   case nir_op_unpack_unorm_2x16:
++   case nir_op_unpack_snorm_2x16:
++      return true;
++   default:
++      return false;
++   }
++}
++
++/* Returns true if def transitively reaches a precision-sensitive sink (UVs /
++ * dependent tex coords, ddx/ddy, depth/stencil/smask output, storage/image
++ * writes, trig, floor/fract/round, integer/bit casts) within `depth` hops.
++ */
++static bool
++duo_nir_def_reaches_unsafe_sink(nir_def *def, unsigned depth)
++{
++   if (depth == 0)
++      return false;
++
++   nir_foreach_use_including_if (use, def) {
++      if (nir_src_is_if(use))
++         return true;
++
++      nir_instr *ui = nir_src_use_instr(use);
++      if (ui->type == nir_instr_type_tex)
++         return true; /* Never feed tex coords/lod/bias/comparator */
++      if (ui->type == nir_instr_type_phi)
++         return true;
++
++      if (ui->type == nir_instr_type_intrinsic) {
++         nir_intrinsic_instr *intr = nir_instr_as_intrinsic(ui);
++         switch (intr->intrinsic) {
++         case nir_intrinsic_store_output: {
++            if (use != &intr->src[0])
++               return true;
++            if (duo_fs_color_store_bucket(intr) < 0)
++               return true; /* Depth, stencil, sample_mask, etc. */
++            break;
++         }
++         case nir_intrinsic_demote_if:
++         case nir_intrinsic_terminate_if:
++            break;
++         case nir_intrinsic_ddx:
++         case nir_intrinsic_ddx_coarse:
++         case nir_intrinsic_ddx_fine:
++         case nir_intrinsic_ddy:
++         case nir_intrinsic_ddy_coarse:
++         case nir_intrinsic_ddy_fine:
++         default:
++            return true;
++         }
++      } else if (ui->type == nir_instr_type_alu) {
++         nir_alu_instr *alu = nir_instr_as_alu(ui);
++         if (duo_nir_alu_is_f2f16(alu))
++            continue;
++         if (duo_nir_alu_op_is_unsafe_sink(alu->op))
++            return true;
++         if (duo_nir_def_reaches_unsafe_sink(&alu->def, depth - 1))
++            return true;
++      } else {
++         return true;
++      }
++   }
++
++   return false;
++}
++
++static bool
++duo_nir_sam_copy_uses_safe(nir_def *def, int mode,
++                           const uint8_t store_counts[DUO_COLOR_SLOT_COUNT],
++                           unsigned depth)
++{
++   if (depth == 0)
++      return false;
++
++   bool has_use = false;
++   nir_foreach_use_including_if (use, def) {
++      has_use = true;
++      if (nir_src_is_if(use))
++         return false;
++
++      nir_instr *ui = nir_src_use_instr(use);
++      if (ui->type == nir_instr_type_intrinsic) {
++         nir_intrinsic_instr *intr = nir_instr_as_intrinsic(ui);
++         if (intr->intrinsic == nir_intrinsic_store_output &&
++             use == &intr->src[0] &&
++             (nir_intrinsic_src_type(intr) == nir_type_float32 ||
++              nir_intrinsic_src_type(intr) == nir_type_float16)) {
++            int bkt = duo_fs_color_store_bucket(intr);
++            if (bkt >= 0 && store_counts[bkt] == 1)
++               continue;
++         }
++         return false;
++      }
++
++      if (ui->type != nir_instr_type_alu)
++         return false;
++
++      nir_alu_instr *alu = nir_instr_as_alu(ui);
++      if (duo_nir_alu_is_f2f16(alu) || duo_nir_alu_is_pack_half_of(alu, def))
++         continue;
++
++      if (duo_nir_alu_is_copy_or_vec(alu) && alu->def.bit_size == 32) {
++         if (!duo_nir_sam_copy_uses_safe(&alu->def, mode, store_counts, depth - 1))
++            return false;
++         continue;
++      }
++
++      if (mode >= 2 && duo_nir_alu_op_fp16_sam_safe(alu->op)) {
++         unsigned nsrc = nir_op_infos[alu->op].num_inputs;
++         bool inputs_safe = true;
++         for (unsigned i = 0; i < nsrc; i++) {
++            if (alu->src[i].src.ssa == def)
++               continue;
++            if (!duo_nir_fp16_def_safe(alu->src[i].src.ssa, 512.0f)) {
++               inputs_safe = false;
++               break;
++            }
++         }
++         if (!inputs_safe || duo_nir_def_reaches_unsafe_sink(&alu->def, 4))
++            return false;
++         continue;
++      }
++
++      return false;
++   }
++
++   return has_use;
++}
++
++static bool
++ir3_nir_duo_opt_fp16_sam(nir_shader *s, int mode)
++{
++   if (mode <= 0 || s->info.stage != MESA_SHADER_FRAGMENT)
++      return false;
++
++   nir_function_impl *impl = nir_shader_get_entrypoint(s);
++   if (!impl)
++      return false;
++
++   uint8_t store_counts[DUO_COLOR_SLOT_COUNT];
++   duo_count_fs_color_stores(impl, store_counts);
++
++   bool progress = false;
++   nir_builder b = nir_builder_create(impl);
++   struct util_dynarray upconv_srcs = UTIL_DYNARRAY_INIT;
++
++   nir_foreach_block (block, impl) {
++      nir_foreach_instr_safe (instr, block) {
++         if (instr->type != nir_instr_type_tex)
++            continue;
++
++         nir_tex_instr *tex = nir_instr_as_tex(instr);
++
++         /* STRICT Wave 5 sam.f16 safety guards:
++          * - FS only (checked above)
++          * - 32-bit float destination only (never int/uint/bool)
++          * - NEVER shadow, NEVER sparse
++          * - ONLY tex / txb / txl (never txf, txf_ms, tg4, txs, lod, query_levels, txd)
++          * - ONLY 1D / 2D / 3D / Cube (array allowed)
++          */
++         if (tex->def.bit_size != 32 || tex->dest_type != nir_type_float32)
++            continue;
++         if (tex->is_shadow || tex->is_sparse)
++            continue;
++         if (tex->op != nir_texop_tex &&
++             tex->op != nir_texop_txb &&
++             tex->op != nir_texop_txl)
++            continue;
++         if (tex->sampler_dim != GLSL_SAMPLER_DIM_1D &&
++             tex->sampler_dim != GLSL_SAMPLER_DIM_2D &&
++             tex->sampler_dim != GLSL_SAMPLER_DIM_3D &&
++             tex->sampler_dim != GLSL_SAMPLER_DIM_CUBE)
++            continue;
++         if (tex->def.num_components < 1 || tex->def.num_components > 4)
++            continue;
++
++         bool has_use = false;
++         bool eligible = true;
++         util_dynarray_clear(&upconv_srcs);
++
++         nir_foreach_use_including_if (use, &tex->def) {
++            has_use = true;
++            if (nir_src_is_if(use)) {
++               eligible = false;
++               break;
++            }
++
++            nir_instr *ui = nir_src_use_instr(use);
++            if (ui->type == nir_instr_type_intrinsic) {
++               nir_intrinsic_instr *intr = nir_instr_as_intrinsic(ui);
++               if (intr->intrinsic == nir_intrinsic_store_output &&
++                   use == &intr->src[0] &&
++                   nir_intrinsic_src_type(intr) == nir_type_float32) {
++                  int bkt = duo_fs_color_store_bucket(intr);
++                  if (bkt >= 0 && store_counts[bkt] == 1)
++                     continue; /* Direct color store_output -> lower to float16 */
++               }
++               eligible = false;
++               break;
++            }
++
++            if (ui->type != nir_instr_type_alu) {
++               eligible = false;
++               break;
++            }
++
++            nir_alu_instr *alu = nir_instr_as_alu(ui);
++            if (duo_nir_alu_is_f2f16(alu) ||
++                duo_nir_alu_is_pack_half_of(alu, &tex->def)) {
++               continue;
++            }
++
++            if (duo_nir_alu_is_copy_or_vec(alu) && alu->def.bit_size == 32 &&
++                duo_nir_sam_copy_uses_safe(&alu->def, mode, store_counts, 4)) {
++               util_dynarray_append(&upconv_srcs, use);
++               continue;
++            }
++
++            if (mode >= 2 && duo_nir_alu_op_fp16_sam_safe(alu->op)) {
++               unsigned nsrc = nir_op_infos[alu->op].num_inputs;
++               bool inputs_safe = true;
++               for (unsigned i = 0; i < nsrc; i++) {
++                  if (alu->src[i].src.ssa == &tex->def)
++                     continue;
++                  if (!duo_nir_fp16_def_safe(alu->src[i].src.ssa, 512.0f)) {
++                     inputs_safe = false;
++                     break;
++                  }
++               }
++               if (inputs_safe && !duo_nir_def_reaches_unsafe_sink(&alu->def, 4)) {
++                  util_dynarray_append(&upconv_srcs, use);
++                  continue;
++               }
++            }
++
++            eligible = false;
++            break;
++         }
++
++         if (!has_use || !eligible)
++            continue;
++
++         /* Rewrite native 16-bit consumers (f2f16*, pack_half, direct color store) */
++         nir_foreach_use_safe (use, &tex->def) {
++            nir_instr *ui = nir_src_use_instr(use);
++            if (ui->type == nir_instr_type_intrinsic) {
++               nir_intrinsic_instr *intr = nir_instr_as_intrinsic(ui);
++               if (intr->intrinsic == nir_intrinsic_store_output &&
++                   use == &intr->src[0]) {
++                  nir_intrinsic_set_src_type(intr, nir_type_float16);
++               }
++            } else if (ui->type == nir_instr_type_alu) {
++               nir_alu_instr *alu = nir_instr_as_alu(ui);
++               if (duo_nir_alu_is_f2f16(alu)) {
++                  alu->op = nir_op_mov;
++                  alu->fp_math_ctrl =
++                     nir_op_valid_fp_math_ctrl(alu->op, alu->fp_math_ctrl);
++               } else if (alu->op == nir_op_pack_half_2x16) {
++                  alu->op = nir_op_pack_32_2x16;
++                  alu->fp_math_ctrl =
++                     nir_op_valid_fp_math_ctrl(alu->op, alu->fp_math_ctrl);
++               } else if (alu->op == nir_op_pack_half_2x16_split ||
++                          alu->op == nir_op_pack_half_2x16_rtz_split) {
++                  alu->op = nir_op_pack_32_2x16_split;
++                  alu->fp_math_ctrl =
++                     nir_op_valid_fp_math_ctrl(alu->op, alu->fp_math_ctrl);
++               }
++            }
++         }
++
++         /* Promote the texture destination to 16-bit float (sam.f16 -> hr) */
++         tex->def.bit_size = 16;
++         tex->dest_type = nir_type_float16;
++
++         /* Insert f2f32 immediately before any remaining 32-bit safe consumers so
++          * texels live in hr half-registers across the long sam latency window.
++          */
++         nir_instr *last_ui = NULL;
++         nir_def *last_upconv = NULL;
++         util_dynarray_foreach (&upconv_srcs, nir_src *, usep) {
++            nir_src *use = *usep;
++            nir_instr *ui = nir_src_use_instr(use);
++            nir_def *upconv;
++            if (ui == last_ui && last_upconv) {
++               upconv = last_upconv;
++            } else {
++               b.cursor = nir_before_instr(ui);
++               upconv = nir_f2f32(&b, &tex->def);
++               last_ui = ui;
++               last_upconv = upconv;
++            }
++            nir_src_rewrite(use, upconv);
++         }
++
++         progress = true;
++      }
++   }
++
++   util_dynarray_fini(&upconv_srcs);
++
++   return nir_progress(progress, impl, nir_metadata_control_flow);
++}
++
++static bool
++ir3_nir_duo_opt_half_io_outputs(nir_shader *s)
++{
++   if (s->info.stage != MESA_SHADER_FRAGMENT || !duo_tu_ir3_half_io_enabled())
++      return false;
++
++   nir_function_impl *impl = nir_shader_get_entrypoint(s);
++   if (!impl)
++      return false;
++
++   uint8_t store_counts[DUO_COLOR_SLOT_COUNT];
++   duo_count_fs_color_stores(impl, store_counts);
++
++   bool progress = false;
++   nir_foreach_block (block, impl) {
++      nir_foreach_instr (instr, block) {
++         if (instr->type != nir_instr_type_intrinsic)
++            continue;
++         nir_intrinsic_instr *intr = nir_instr_as_intrinsic(instr);
++         if (intr->intrinsic != nir_intrinsic_store_output)
++            continue;
++         if (nir_intrinsic_src_type(intr) != nir_type_float32)
++            continue;
++         nir_def *val = intr->src[0].ssa;
++         if (val->bit_size != 32)
++            continue;
++
++         nir_io_semantics sem = nir_intrinsic_io_semantics(intr);
++         if (sem.medium_precision)
++            continue;
++
++         int bkt = duo_fs_color_store_bucket(intr);
++         if (bkt < 0 || store_counts[bkt] != 1)
++            continue;
++
++         unsigned wrmask = nir_intrinsic_write_mask(intr);
++         if (!wrmask)
++            continue;
++
++         bool has_f16 = false;
++         bool all_lossless = true;
++         u_foreach_bit (c, wrmask) {
++            if (c >= val->num_components) {
++               all_lossless = false;
++               break;
++            }
++            nir_scalar sc = nir_scalar_resolved(val, c);
++            nir_instr *si = nir_def_instr(sc.def);
++            if (si->type == nir_instr_type_alu) {
++               nir_alu_instr *alu = nir_instr_as_alu(si);
++               if (alu->op == nir_op_f2f32 &&
++                   nir_src_bit_size(alu->src[0].src) == 16) {
++                  has_f16 = true;
++                  continue;
++               }
++            } else if (si->type == nir_instr_type_load_const) {
++               nir_load_const_instr *lc = nir_instr_as_load_const(si);
++               if (lc->def.bit_size == 32) {
++                  float fv = lc->value[sc.comp].f32;
++                  if (isfinite(fv) &&
++                      _mesa_half_to_float(_mesa_float_to_half(fv)) == fv)
++                     continue;
++               }
++            }
++            all_lossless = false;
++            break;
++         }
++
++         if (has_f16 && all_lossless) {
++            sem.medium_precision = 1;
++            nir_intrinsic_set_io_semantics(intr, sem);
++            progress = true;
++         }
++      }
++   }
++
++   return nir_progress(progress, impl, nir_metadata_all);
++}
++
+ void
+ ir3_nir_post_finalize(struct ir3_shader *shader)
+ {
+@@ -1056,7 +1683,8 @@ ir3_nir_post_finalize(struct ir3_shader *shader)
+             duo_fp16_io_mode =
+                (e && e[0] != '\0' && e[0] != '0') ? (atoi(e) >= 2 ? 2 : 1) : 0;
+          }
+-         if (duo_fp16_io_mode >= 2) {
++         bool half_io = duo_tu_ir3_half_io_enabled();
++         if (duo_fp16_io_mode >= 2 || half_io) {
+             nir_function_impl *impl = nir_shader_get_entrypoint(s);
+             if (impl) {
+                nir_foreach_block (block, impl) {
+@@ -1075,29 +1703,10 @@ ir3_nir_post_finalize(struct ir3_shader *shader)
+                      if (sem.location > VARYING_SLOT_VAR31 ||
+                          !(mediump_varyings & BITFIELD64_BIT(sem.location)))
+                         continue;
+-                     bool has_use = false;
+-                     bool all_fp16 = true;
+-                     nir_foreach_use_including_if (use, &intr->def) {
+-                        has_use = true;
+-                        if (nir_src_is_if(use)) {
+-                           all_fp16 = false;
+-                           break;
+-                        }
+-                        nir_instr *ui = nir_src_use_instr(use);
+-                        if (ui->type != nir_instr_type_alu) {
+-                           all_fp16 = false;
+-                           break;
+-                        }
+-                        nir_alu_instr *alu = nir_instr_as_alu(ui);
+-                        if (alu->op != nir_op_f2fmp &&
+-                            alu->op != nir_op_f2f16 &&
+-                            alu->op != nir_op_f2f16_rtz &&
+-                            alu->op != nir_op_f2f16_rtne) {
+-                           all_fp16 = false;
+-                           break;
+-                        }
+-                     }
+-                     if (has_use && all_fp16) {
++                     bool ok = half_io
++                        ? duo_nir_uses_all_f2f16(&intr->def, 4)
++                        : duo_nir_uses_all_f2f16(&intr->def, 1);
++                     if (ok) {
+                         sem.medium_precision = 1;
+                         nir_intrinsic_set_io_semantics(intr, sem);
+                      }
+@@ -1110,6 +1719,24 @@ ir3_nir_post_finalize(struct ir3_shader *shader)
+                   mediump_varyings, false);
+       }
+ 
++      /* DuoLinux Wave 5: promote eligible FS color tex/txb/txl to sam.f16
++       * before output lowering so direct color stores and vec4(rgb16, 1.0)
++       * outputs can cascade into half-precision FS exports.
++       */
++      if (compiler->gen >= 5) {
++         int sam_mode = duo_tu_fp16_sam_mode();
++         if (sam_mode > 0 && OPT(s, ir3_nir_duo_opt_fp16_sam, sam_mode)) {
++            OPT(s, nir_opt_copy_prop);
++            OPT(s, nir_opt_dce);
++         }
++      }
++
++      /* DuoLinux Wave 5 (DUO_TU_IR3_HALF_IO=1): mark lossless vec4(f2f32(16b),
++       * exact_f16_const) FS color outputs as medium_precision before output IO
++       * lowering so SP_FS_OUTPUT_REG uses hr half-registers without cov.f16f32.
++       */
++      OPT(s, ir3_nir_duo_opt_half_io_outputs);
++
+       /* This should come after input lowering, to opportunistically lower non-mediump outputs. */
+       NIR_PASS(_, s, nir_lower_mediump_io, nir_var_shader_out, 0, false);
+    }
+@@ -1787,6 +2414,9 @@ ir3_nir_lower_variant(struct ir3_shader_variant *so,
+             .opt_srcs_options = &opt_srcs_options,
+          };
+          OPT(s, nir_opt_16bit_tex_image, &opt_16bit_options);
++         int sam_mode = duo_tu_fp16_sam_mode();
++         if (sam_mode > 0)
++            OPT(s, ir3_nir_duo_opt_fp16_sam, sam_mode);
+       }
+       OPT(s, nir_opt_algebraic_distribute_src_mods);
+       OPT(s, nir_opt_constant_folding);
+diff --git a/src/freedreno/ir3/ir3_sched.c b/src/freedreno/ir3/ir3_sched.c
+index f1663e7..5084b92 100644
+--- a/src/freedreno/ir3/ir3_sched.c
++++ b/src/freedreno/ir3/ir3_sched.c
+@@ -6,6 +6,8 @@
+  *    Rob Clark <robclark@freedesktop.org>
+  */
+ 
++#include <stdlib.h>
++
+ #include "util/dag.h"
+ #include "util/u_math.h"
+ 
+@@ -106,6 +108,11 @@ struct ir3_sched_ctx {
+     */
+    int sy_index, first_outstanding_sy_index;
+    int ss_index, first_outstanding_ss_index;
++
++   /* DuoLinux Wave 5: DUO_TU_IR3_SCHED_PRESSURE (0=off, 1=balanced, 2=strict)
++    * active only on gen>=6 small-regfile (reg_size_vec4<=48) GPUs like A610.
++    */
++   int duo_sched_pressure;
+ };
+ 
+ struct ir3_sched_node {
+@@ -593,15 +600,31 @@ is_only_nonscheduled_use(struct ir3_instruction *instr,
+    return true;
+ }
+ 
++static int
++duo_tu_ir3_sched_pressure_mode(void)
++{
++   static int cached = -1;
++   if (cached < 0) {
++      const char *e = getenv("DUO_TU_IR3_SCHED_PRESSURE");
++      if (!e || e[0] == '\0' || e[0] == '0') {
++         cached = 0;
++      } else {
++         int v = atoi(e);
++         cached = (v >= 2) ? 2 : 1;
++      }
++   }
++   return cached;
++}
++
+ static unsigned
+-new_regs(struct ir3_instruction *instr)
++new_regs(struct ir3_sched_ctx *ctx, struct ir3_instruction *instr)
+ {
+    unsigned regs = 0;
+ 
+    foreach_dst (dst, instr) {
+       if (!is_dest_gpr(dst))
+          continue;
+-      regs += reg_elems(dst);
++      regs += (ctx->duo_sched_pressure >= 1) ? reg_size(dst) : reg_elems(dst);
+    }
+ 
+    return regs;
+@@ -609,13 +632,13 @@ new_regs(struct ir3_instruction *instr)
+ 
+ /* find net change to live values if instruction were scheduled: */
+ static int
+-live_effect(struct ir3_instruction *instr)
++live_effect(struct ir3_sched_ctx *ctx, struct ir3_instruction *instr)
+ {
+    struct ir3_sched_node *n = instr->data;
+    int new_live =
+       (n->partially_live || !instr->uses || instr->uses->entries == 0)
+          ? 0
+-         : new_regs(instr);
++         : new_regs(ctx, instr);
+    int freed_live = 0;
+ 
+    /* if we schedule something that causes a vecN to be live,
+@@ -632,7 +655,7 @@ live_effect(struct ir3_instruction *instr)
+          continue;
+ 
+       if (is_only_nonscheduled_use(src, instr))
+-         freed_live += new_regs(src);
++         freed_live += new_regs(ctx, src);
+    }
+ 
+    return new_live - freed_live;
+@@ -668,10 +691,16 @@ should_defer(struct ir3_sched_ctx *ctx, struct ir3_instruction *instr)
+     * and prevents unacceptably large increases in register pressure from too
+     * many outstanding texture instructions.
+     */
+-   if (ctx->sy_index - ctx->first_outstanding_sy_index >= 8 && is_sy_producer(instr))
++   int max_outstanding = 8;
++   if (ctx->duo_sched_pressure >= 1)
++      max_outstanding = (ctx->duo_sched_pressure >= 2) ? 3 : 4;
++
++   if (ctx->sy_index - ctx->first_outstanding_sy_index >= max_outstanding &&
++       is_sy_producer(instr))
+       return true;
+ 
+-   if (ctx->ss_index - ctx->first_outstanding_ss_index >= 8 && is_ss_producer(instr))
++   if (ctx->ss_index - ctx->first_outstanding_ss_index >= max_outstanding &&
++       is_ss_producer(instr))
+       return true;
+ 
+    if (writes_addr0(instr) && ctx->addr0)
+@@ -737,7 +766,7 @@ choose_instr_dec(struct ir3_sched_ctx *ctx, struct ir3_sched_notes *notes,
+ 
+       unsigned d = node_delay(ctx, n);
+ 
+-      int live = live_effect(n->instr);
++      int live = live_effect(ctx, n->instr);
+       if (live > 0)
+          continue;
+ 
+@@ -821,6 +850,7 @@ choose_instr_inc(struct ir3_sched_ctx *ctx, struct ir3_sched_notes *notes,
+     * be consumed soon:
+     */
+    unsigned chosen_distance = 0;
++   int chosen_live = INT_MAX;
+ 
+    /* Pick the max delay of the remaining ready set. */
+    foreach_sched_node (n, &ctx->dag->heads) {
+@@ -842,11 +872,21 @@ choose_instr_inc(struct ir3_sched_ctx *ctx, struct ir3_sched_notes *notes,
+          rank = INC_DISTANCE;
+ 
+       unsigned distance = nearest_use(n->instr);
++      int live = (ctx->duo_sched_pressure >= 2) ? live_effect(ctx, n->instr) : 0;
+ 
+-      if (!chosen || rank > chosen_rank ||
+-          (rank == chosen_rank && distance < chosen_distance)) {
++      bool better = !chosen || rank > chosen_rank;
++      if (!better && rank == chosen_rank) {
++         if (ctx->duo_sched_pressure >= 2) {
++            better = (live < chosen_live) ||
++                     (live == chosen_live && distance < chosen_distance);
++         } else {
++            better = distance < chosen_distance;
++         }
++      }
++      if (better) {
+          chosen = n;
+          chosen_distance = distance;
++         chosen_live = live;
+          chosen_rank = rank;
+       }
+    }
+@@ -900,7 +940,7 @@ dump_state(struct ir3_sched_ctx *ctx)
+ 
+    foreach_sched_node (n, &ctx->dag->heads) {
+       di(n->instr, "maxdel=%3d le=%d del=%u ", n->max_delay,
+-         live_effect(n->instr), node_delay(ctx, n));
++         live_effect(ctx, n->instr), node_delay(ctx, n));
+ 
+       util_dynarray_foreach (&n->dag.edges, struct dag_edge, edge) {
+          struct ir3_sched_node *child = (struct ir3_sched_node *)edge->child;
+@@ -1360,6 +1400,8 @@ ir3_sched(struct ir3 *ir)
+    struct ir3_sched_ctx *ctx = rzalloc(NULL, struct ir3_sched_ctx);
+ 
+    ctx->compiler = ir->compiler;
++   if (ir->compiler->gen >= 6 && ir->compiler->reg_size_vec4 <= 48)
++      ctx->duo_sched_pressure = duo_tu_ir3_sched_pressure_mode();
+ 
+    foreach_block (block, &ir->block_list) {
+       foreach_instr (instr, &block->instr_list) {
+diff --git a/src/freedreno/vulkan/tu_device.cc b/src/freedreno/vulkan/tu_device.cc
+index 044a98e..6155d3f 100644
+--- a/src/freedreno/vulkan/tu_device.cc
++++ b/src/freedreno/vulkan/tu_device.cc
+@@ -145,6 +145,20 @@ tu_device_get_cache_uuid(struct tu_physical_device *device, void *uuid)
+       if (duo_w4_key[0] || duo_w4_key[1] || duo_w4_key[2])
+          _mesa_blake3_update(&ctx, duo_w4_key, sizeof(duo_w4_key));
+    }
++   {
++      /* Isolate Vulkan pipeline cache across DuoLinux Wave 5 compiler env A/B runs */
++      const char *e_sam = getenv("DUO_TU_FP16_SAM");
++      const char *e_hio = getenv("DUO_TU_IR3_HALF_IO");
++      const char *e_sp  = getenv("DUO_TU_IR3_SCHED_PRESSURE");
++      uint32_t duo_w5_key[4] = {
++         0x57354455u,
++         (e_sam && e_sam[0] != '\0' && e_sam[0] != '0') ? (atoi(e_sam) >= 2 ? 2u : 1u) : 0u,
++         (e_hio && e_hio[0] != '\0' && e_hio[0] != '0') ? 1u : 0u,
++         (e_sp  && e_sp[0]  != '\0' && e_sp[0]  != '0') ? (atoi(e_sp)  >= 2 ? 2u : 1u) : 0u,
++      };
++      if (duo_w5_key[1] || duo_w5_key[2] || duo_w5_key[3])
++         _mesa_blake3_update(&ctx, duo_w5_key, sizeof(duo_w5_key));
++   }
+    _mesa_blake3_final(&ctx, blake3);
+ 
+    memcpy(uuid, blake3, VK_UUID_SIZE);
